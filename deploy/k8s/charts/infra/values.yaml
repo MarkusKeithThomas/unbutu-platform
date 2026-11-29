@@ -1,0 +1,37 @@
+# Hạ tầng stateful (namespace `infra`), cùng cấu hình với deploy/compose.app.yml. Argo nạp thêm
+# pro-ticket-workload/prod/services/postgres/env.yaml → `env:` / `secrets:` ở gốc là CỦA POSTGRES
+# (POSTGRES_USER, SERVICE_DATABASES, POSTGRES_PASSWORD, <SVC>_DB_PASSWORD) – ExternalSecret `postgres-env`.
+env: {}
+secrets: {}
+secretStore: aws-secretsmanager
+
+# Namespace của service gọi tới hạ tầng: tạo Service ExternalName `postgres`/`redis`/`redpanda` ở đó
+# → service giữ nguyên URL như compose (postgres:5432, redis:6379, redpanda:9092).
+clientNamespace: prod
+
+storageClass: local-path   # dữ liệu nằm trên ổ máy unbutu (1 node) – backup Postgres ở K8S-10
+
+postgres:
+  enabled: true
+  image: postgres:17-alpine
+  storage: 10Gi
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 512Mi }
+
+redis:
+  enabled: true
+  image: redis:7.4.7-alpine
+  storage: 1Gi
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+redpanda:
+  enabled: true
+  image: docker.redpanda.com/redpandadata/redpanda:v25.2.10
+  storage: 10Gi
+  memory: 1G               # --memory của Redpanda (chế độ production cần ≥ 1 GB/core)
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { memory: 1280Mi }

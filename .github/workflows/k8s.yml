@@ -4,10 +4,10 @@ name: K8s manifests
 
 on:
   pull_request:
-    paths: ['deploy/k8s/**', '.github/workflows/k8s.yml']
+    paths: ['deploy/k8s/**', 'deploy/postgres/**', '.github/workflows/k8s.yml']
   push:
     branches: [main]
-    paths: ['deploy/k8s/**', '.github/workflows/k8s.yml']
+    paths: ['deploy/k8s/**', 'deploy/postgres/**', '.github/workflows/k8s.yml']
 
 permissions:
   contents: read
@@ -23,6 +23,9 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
+
+      - name: Script tạo DB của chart infra khớp bản compose
+        run: diff -u deploy/postgres/init/01-create-service-databases.sh deploy/k8s/charts/infra/files/01-create-service-databases.sh
 
       - name: Helm lint + render + kubeconform
         run: |

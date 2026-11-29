@@ -1,0 +1,8 @@
+# Chỉ để CI render (k8s.yml) – cùng dạng pro-ticket-workload/prod/services/postgres/env.yaml.
+env:
+  POSTGRES_USER: postgres
+  SERVICE_DATABASES: catalog identity
+secrets:
+  POSTGRES_PASSWORD: unbutu/prod/postgres#POSTGRES_PASSWORD
+  CATALOG_DB_PASSWORD: unbutu/prod/catalog-service#DB_PASSWORD
+  IDENTITY_DB_PASSWORD: unbutu/prod/identity-service#DB_PASSWORD

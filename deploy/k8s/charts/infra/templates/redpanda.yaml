@@ -1,0 +1,74 @@
+{{- if .Values.redpanda.enabled }}
+# Event log (Kafka API) – ADR-0007. 1 node, chế độ production (tắt developer_mode → có fsync).
+# advertise `redpanda:9092`: client ở namespace prod phân giải qua Service ExternalName `redpanda`.
+apiVersion: v1
+kind: Service
+metadata:
+  name: redpanda
+  labels: {{- include "infra.labels" . | nindent 4 }}
+spec:
+  selector: { app.kubernetes.io/name: redpanda }
+  ports:
+    - { name: kafka, port: 9092, targetPort: kafka }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redpanda
+  labels: {{- include "infra.labels" . | nindent 4 }}
+    app.kubernetes.io/name: redpanda
+spec:
+  serviceName: redpanda
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: redpanda }
+  template:
+    metadata:
+      labels: {{- include "infra.labels" . | nindent 8 }}
+        app.kubernetes.io/name: redpanda
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101                       # user redpanda trong image
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: redpanda
+          image: {{ .Values.redpanda.image }}
+          command: [/bin/bash, -c]
+          args:
+            - >-
+              rpk redpanda config set redpanda.developer_mode false &&
+              exec rpk redpanda start --smp=1 --memory={{ .Values.redpanda.memory }} --reserve-memory=0M --overprovisioned
+              --kafka-addr=internal://0.0.0.0:9092 --advertise-kafka-addr=internal://redpanda:9092 --default-log-level=warn
+          ports:
+            - { name: kafka, containerPort: 9092 }
+          resources: {{- toYaml .Values.redpanda.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/redpanda/data }
+          startupProbe:
+            exec: { command: [/bin/bash, -c, "rpk cluster health | grep -Eq 'Healthy:.+true'"] }
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            exec: { command: [/bin/bash, -c, "rpk cluster health | grep -Eq 'Healthy:.+true'"] }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec: { command: [rpk, cluster, info] }
+            periodSeconds: 20
+            timeoutSeconds: 10
+            failureThreshold: 6
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: {{ .Values.storageClass }}
+        resources: { requests: { storage: {{ .Values.redpanda.storage }} } }
+{{ include "infra.clientAlias" (dict "root" . "name" "redpanda") }}
+{{- end }}

@@ -1,0 +1,108 @@
+{{- if .Values.postgres.enabled }}
+{{- if not .Values.secrets }}{{ fail "postgres cần secrets (nạp prod/services/postgres/env.yaml)" }}{{ end -}}
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: postgres-env
+  labels: {{- include "infra.labels" . | nindent 4 }}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: { kind: ClusterSecretStore, name: {{ .Values.secretStore }} }
+  target: { name: postgres-env, creationPolicy: Owner }
+  data:
+    {{- range $envName, $ref := .Values.secrets }}
+    {{- $parts := splitList "#" $ref }}
+    {{- if ne (len $parts) 2 }}{{ fail (printf "secrets.%s phải dạng <secret>#<key>: %s" $envName $ref) }}{{ end }}
+    - secretKey: {{ $envName }}
+      remoteRef: { key: {{ index $parts 0 }}, property: {{ index $parts 1 }} }
+    {{- end }}
+---
+# Script tạo user + database cho từng service (chạy 1 lần khi volume trống). Bản gốc: deploy/postgres/init/
+# (CI k8s.yml kiểm 2 bản giống nhau).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  labels: {{- include "infra.labels" . | nindent 4 }}
+data:
+  01-create-service-databases.sh: |-
+{{ .Files.Get "files/01-create-service-databases.sh" | indent 4 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  labels: {{- include "infra.labels" . | nindent 4 }}
+spec:
+  selector: { app.kubernetes.io/name: postgres }
+  ports:
+    - { name: postgres, port: 5432, targetPort: postgres }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  labels: {{- include "infra.labels" . | nindent 4 }}
+    app.kubernetes.io/name: postgres
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: postgres }
+  template:
+    metadata:
+      labels: {{- include "infra.labels" . | nindent 8 }}
+        app.kubernetes.io/name: postgres
+      annotations:
+        checksum/init: {{ .Files.Get "files/01-create-service-databases.sh" | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60      # Postgres cần thời gian checkpoint khi tắt
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70                        # user postgres trong image alpine
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: postgres
+          image: {{ .Values.postgres.image }}
+          ports:
+            - { name: postgres, containerPort: 5432 }
+          envFrom:
+            - secretRef: { name: postgres-env }
+          env:
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }   # thư mục con: tránh lost+found của volume
+            {{- range $k, $v := .Values.env }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+          resources: {{- toYaml .Values.postgres.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+            - { name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true }
+            - { name: run, mountPath: /var/run/postgresql }
+          readinessProbe:
+            exec: { command: [pg_isready, -U, postgres] }
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            exec: { command: [pg_isready, -U, postgres] }
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 6
+      volumes:
+        - name: init
+          configMap: { name: postgres-init, defaultMode: 0555 }
+        - name: run
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: {{ .Values.storageClass }}
+        resources: { requests: { storage: {{ .Values.postgres.storage }} } }
+{{ include "infra.clientAlias" (dict "root" . "name" "postgres") }}
+{{- end }}
