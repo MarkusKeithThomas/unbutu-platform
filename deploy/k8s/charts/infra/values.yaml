@@ -44,3 +44,14 @@ kafkaUi:
   resources:
     requests: { cpu: 50m, memory: 256Mi }
     limits: { memory: 512Mi }
+
+# Backup Postgres hằng ngày → S3 (pg_dump -Fc từng DB + globals + SHA256SUMS). Bucket + user chỉ-ghi:
+# pro-ticket-workload/bootstrap/pg-backup.tf; key: Secrets Manager `unbutu/prod/pg-backup`. Khôi phục: docs/runbooks/k8s.md.
+backup:
+  enabled: false
+  schedule: "0 2 * * *"
+  timeZone: Asia/Ho_Chi_Minh
+  bucket: ""
+  region: ap-southeast-1
+  awsSecret: unbutu/prod/pg-backup
+  awsCliImage: amazon/aws-cli:2.42.5
