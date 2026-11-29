@@ -5,6 +5,10 @@
 # Đường đi: runner → Tailscale (OIDC, tag:ci, không có secret) → ssh deploy@unbutu
 #   → forced command `sudo -n deploy.sh -` (sudoers chỉ cho đúng lệnh này) → deploy.sh đọc images.env từ stdin.
 # Runner không có shell trên server, không chọn được lệnh, không đọc được secret prod.
+#
+# K8S-8 (ADR-0010, giai đoạn chuyển tiếp): sau khi deploy compose xong, cùng lượt Approve → commit digest vào repo GitOps
+# pro-ticket-workload (prod/k8s/values/<svc>.yaml, chỉ service đã có trên k8s) → Argo CD tự sync. K8S-9/10: bỏ phần SSH,
+# chuyển job vào release.yml, xoá file này. Rollback k8s = Run workflow SHA cũ (như cũ) hoặc git revert ở pro-ticket-workload.
 name: Deploy
 
 on:
@@ -85,3 +89,44 @@ jobs:
           ip=$(dig +short @1.1.1.1 "$host" A | tail -1)
           [[ -n $ip ]] || { echo "::error::không phân giải được $host qua DNS public"; exit 1; }
           curl -fsS --retry 5 --retry-delay 3 --resolve "$host:443:$ip" "https://$host/api/catalog/ping"
+
+      # GitOps (K8S-8): digest → pro-ticket-workload/prod/k8s/values/<svc>.yaml. Deploy key GHI chỉ repo đó (secret của
+      # environment production → chỉ có sau Approve, chỉ nhánh main). Service chưa có file values (chưa lên k8s) → bỏ qua.
+      - name: Lấy repo GitOps
+        uses: actions/checkout@v7
+        with:
+          repository: MarkusKeithThomas/pro-ticket-workload
+          ssh-key: ${{ secrets.GITOPS_DEPLOY_KEY }}
+          path: gitops
+
+      - name: Cập nhật digest cho k8s (Argo CD tự sync)
+        env:
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          version=$(sed -nE 's/^APP_VERSION=([0-9a-f]{7,40})$/\1/p' images.env)
+          [[ -n $version ]] || { echo "::error::images.env thiếu APP_VERSION"; exit 1; }
+          cd gitops
+          changed=()
+          while IFS= read -r line; do
+            [[ $line =~ ^[A-Z][A-Z0-9_]*_IMAGE=(ghcr\.io/markuskeiththomas/([a-z0-9-]+))@(sha256:[0-9a-f]{64})$ ]] || continue
+            repo=${BASH_REMATCH[1]} svc=${BASH_REMATCH[2]} digest=${BASH_REMATCH[3]}
+            f=prod/k8s/values/$svc.yaml
+            [[ -f $f ]] || { echo "$svc: chưa có trên k8s – bỏ qua"; continue; }
+            [[ $(yq '.image.repository' "$f") == "$repo" ]] || { echo "::error::$f: image.repository khác $repo"; exit 1; }
+            D=$digest V=$version yq -i '.image.digest = strenv(D) | .appVersion = strenv(V)' "$f"
+            git diff --quiet -- "$f" || changed+=("$svc")
+          done < ../images.env
+          if (( ${#changed[@]} == 0 )); then echo "Không có digest nào đổi"; exit 0; fi
+          git config user.name "unbutu-platform deploy"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qam "deploy(prod): ${changed[*]} → ${SHA::7}" \
+            -m "Từ unbutu-platform $SHA (run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID), duyệt bởi $ACTOR."
+          pushed=false
+          for i in 1 2 3; do
+            if git push -q origin HEAD:main; then pushed=true; break; fi
+            git pull --rebase -q origin main   # có commit khác chen vào (vd. PR cấu hình) → xếp lên trên rồi thử lại
+          done
+          $pushed || { echo "::error::không push được lên pro-ticket-workload sau 3 lần"; exit 1; }
+          { echo "### GitOps"; echo "Cập nhật digest k8s: \`${changed[*]}\` → \`${SHA::7}\`"; } >> "$GITHUB_STEP_SUMMARY"
+
