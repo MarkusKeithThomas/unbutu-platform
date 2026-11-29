@@ -21,6 +21,12 @@ hostPort: {}
 #  ip: 127.0.0.1
 #  port: 8080
 
+# Service ClusterIP cố định cho Tailscale Funnel (chỉ api-gateway) – thay hostPort: rolling update không downtime.
+# Funnel: `tailscale funnel --bg --https=443 http://<clusterIP>:<port>`. ClusterIP bất biến: đổi = xoá Service tạo lại.
+publicService: {}
+#  clusterIP: 10.43.100.20
+#  port: 80
+
 # Cùng cỡ với mem_limit 512m của compose: JVM lấy 75% (MaxRAMPercentage trong image) ≈ 384 MB heap.
 resources:
   requests: { cpu: 100m, memory: 384Mi }
