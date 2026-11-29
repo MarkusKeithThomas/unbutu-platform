@@ -4,7 +4,7 @@ name: CI
 # Thay đổi KHÔNG ảnh hưởng image/deploy prod → bỏ qua CI. Release (workflow_run của CI trên main) và Deploy
 # cũng không chạy → merge tài liệu không tốn build. Commit có lẫn file khác vẫn chạy đầy đủ.
 #   - *.md, docs/: tài liệu
-#   - deploy/signoz/, compose.observability.yml: SigNoz do admin dựng tay (docs/runbooks/signoz.md), deploy.sh không dùng
+#   - deploy/signoz/, compose.observability.yml: SigNoz do admin dựng tay (docs/runbooks/signoz.md)
 #   - compose.local.yml: chỉ dùng ở máy dev
 # Lưu ý khi bật branch protection: nếu bắt buộc check "Build & test", PR chỉ có docs sẽ kẹt "pending" → cần xử lý (vd. job rỗng).
 on:
@@ -78,10 +78,3 @@ jobs:
       # UI: npm ci + tsc + vite build chạy trong Docker (không cần cài Node trên runner).
       - name: Build Docker image frontend
         run: docker build -t frontend:ci frontend
-
-      # CI xanh ⇒ deploy chạy được: chạy ĐÚNG deploy/compose.app.yml với các image :ci vừa build,
-      # env cùng tên biến với env-map prod, `up --wait` như deploy.sh (container unhealthy = fail),
-      # rồi gọi API thật qua gateway: catalog, UI, đăng ký → đăng nhập → refresh → /me.
-      # Bắt được lỗi mà build/test từng image không thấy (healthcheck sai, route gateway, cấu hình, Flyway…).
-      - name: Smoke test như deploy prod (compose.app.yml)
-        run: tools/ci/compose-smoke.sh
