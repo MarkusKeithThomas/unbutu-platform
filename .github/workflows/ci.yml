@@ -15,6 +15,7 @@ on:
       - 'deploy/signoz/**'
       - 'deploy/compose.observability.yml'
       - 'deploy/compose.local.yml'
+      - 'deploy/k8s/k3s/**'   # cấu hình k3s trên server – admin cài tay
   push:
     branches: [main]
     paths-ignore: *paths-ignore

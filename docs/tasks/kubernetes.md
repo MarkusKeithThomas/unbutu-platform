@@ -11,17 +11,14 @@ Hiện trạng server (đo 2026-11-29): i5-5200U 2 lõi/4 luồng (**CPU là gi�
 disk trống 395 GB, Ubuntu 24.04, kernel 6.8, cgroup v2. Chung máy: compose `observability` (SigNoz), `sds` + self-hosted runner
 repo khác – **không được làm hỏng**. k3s + Argo CD + ESO ≈ +1,2 GB → không chạy song song compose và k8s lâu (≈ 10 GB).
 
-## Quyết định chờ chốt (trước task liên quan)
-- [ ] **Repo GitOps** (trước K8S-7): đề xuất thư mục `prod/k8s/` trong `pro-ticket-workload` (cấu hình prod đã ở đó) – hay repo mới
-  `unbutu-gitops`. Không để trong repo này: mỗi lần bump digest lại sinh commit trên `main` → CI.
-- [ ] **Stateful trong k8s** (trước K8S-4): đề xuất Postgres/Redis/Redpanda thành StatefulSet + PVC `local-path` (học StatefulSet/PVC);
-  phương án khác: tạm giữ ở compose (ít rủi ro dữ liệu, mạng pod ↔ container rối).
+## Đã chốt (2026-11-29, người dùng)
+- **Repo GitOps** = thư mục `prod/k8s/` trong `pro-ticket-workload` (Argo đọc bằng deploy key chỉ đọc).
+- **Stateful vào k8s**: Postgres/Redis/Redpanda thành StatefulSet + PVC `local-path`.
+- ufw thêm `allow from 10.42.0.0/16` + `10.43.0.0/16` (pod/service k3s).
 
 ## Đang mở
-- [ ] **K8S-1 · ADR-0010 + cài k3s** (hỏi người dùng trước khi cài): k3s `--disable traefik --disable servicelb`
-  (servicelb publish ra `0.0.0.0` – cấm), API server chỉ nghe IP tailnet (`--bind-address 100.67.135.86`, `--tls-san`),
-  `--write-kubeconfig-mode 600`; kubeconfig trên Mac qua tailnet. Kiểm: `kubectl get nodes` Ready, Docker/`prod`/`sds`/SigNoz
-  vẫn chạy, `ss -ltnp` không có cổng mới trên `0.0.0.0`, ufw không đổi. Namespace: `prod`, `infra`, `argocd`, `external-secrets`.
+- [ ] **K8S-1 · còn: thử reboot** (hỏi người dùng – prod tắt ~2′): k3s tự lên sau tailscaled (drop-in `10-wait-tailscale.conf`),
+  compose `prod`/SigNoz/`sds` cũng lên. Phần cài đặt đã xong – xem "Đã xong".
 - [ ] **K8S-2 · Helm chart chung `spring-service`** (`deploy/k8s/charts/`): Deployment + Service, probe `/actuator/health/{liveness,readiness}`,
   `resources` theo `mem_limit` hiện tại, `JAVA_TOOL_OPTIONS`/OTel agent, `SERVICE_NAME`, image **theo digest**, `envFrom` Secret của service;
   `values-<svc>.yaml` cho 8 service Spring + chart nhỏ cho `frontend`. Kiểm: `helm lint`, `helm template | kubeconform`.
@@ -58,3 +55,7 @@ repo khác – **không được làm hỏng**. k3s + Argo CD + ESO ≈ +1,2 GB 
 - [ ] **K8S-LAB-3 (tuỳ chọn) · EKS vài giờ**: Terraform dựng EKS + ALB + IRSA + EBS CSI, deploy chart, rồi `destroy`.
 
 ## Đã xong
+- 2026-11-29: **K8S-1 cài k3s** `v1.37.2+k3s1` (config `deploy/k8s/k3s/`): node Ready, coredns/metrics-server/local-path chạy,
+  pod có DNS + ra Internet; không cổng mới trên `0.0.0.0` (đổi flannel sang `host-gw` để bỏ VXLAN `udp 8472`); Docker/prod/SigNoz/`sds`
+  không ảnh hưởng (`/api/catalog/ping` ok); RAM available 6,7 → 5,9 GiB. Namespace `prod`/`infra`/`argocd`/`external-secrets`.
+  Kubeconfig Mac `~/.kube/unbutu.yaml` (qua tailnet).
