@@ -5,7 +5,8 @@ Chart chung cho mọi service Spring Boot (K8S-2, ADR-0010). Mỗi service = 1 r
 Argo CD ghép chart (repo này) + values (repo private) bằng multi-source Application.
 
 - Image **bắt buộc theo digest** (`image.digest: sha256:…`) – chart `fail` nếu thiếu/sai.
-- Env: Secret `<svc>-env` (External Secrets sinh từ SSM env-map + Secrets Manager, K8S-3) + biến OTel/log của chart + `env:` thêm.
+- Env: nạp thẳng `pro-ticket-workload/prod/services/<svc>/env.yaml` làm values – `env:` thành biến thường, `secrets:` thành
+  `ExternalSecret` (ESO lấy value từ Secrets Manager → Secret `<svc>-env` → `envFrom`). Không cần SSM env-map trên k8s.
 - An toàn: non-root (uid 10001), root fs chỉ đọc (`/tmp` emptyDir), drop ALL capabilities, không mount token ServiceAccount.
 - Probe Actuator: startup (≤ 300 s), liveness, readiness; preStop 5 s + graceful shutdown.
 

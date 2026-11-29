@@ -17,11 +17,13 @@ resources:
   requests: { cpu: 100m, memory: 384Mi }
   limits: { memory: 512Mi }   # không đặt CPU limit: throttling làm JVM khởi động rất chậm trên 4 luồng
 
-# Biến môi trường thường (không bí mật) thêm vào ngoài env-map. Map tên → giá trị.
+# Biến của service – Argo nạp pro-ticket-workload/prod/services/<svc>/env.yaml (nguồn duy nhất, cùng file Terraform đọc):
+#   env:     { BIẾN: giá trị }            → biến thường của Deployment (không bí mật, review trong PR)
+#   secrets: { BIẾN: "<secret>#<key>" }   → ExternalSecret → ESO lấy value từ AWS Secrets Manager → Secret "<svc>-env" → envFrom
 env: {}
-
-# Secret chứa env-map của service (ESO tạo). Rỗng → "<name>-env".
-envFromSecret: ""
+secrets: {}
+secretStore: aws-secretsmanager      # ClusterSecretStore (pro-ticket-workload/prod/k8s/external-secrets/)
+secretRefreshInterval: 1h            # đổi value trên AWS → Secret cập nhật ≤ 1h; pod cần restart mới đọc lại (như compose)
 
 # OpenTelemetry Java agent (có sẵn trong image) → OTLP tới collector trong cluster (K8S-5).
 otel:
