@@ -16,7 +16,8 @@ curl -s https://unbutu.tail3c11f4.ts.net/actuator/info               # SHA gatew
 ## Deploy / rollback
 - Deploy: merge `main` → CI → Release → **Approve** (chỉ Approve 1 bản, Cancel bản cũ đang chờ) → commit `deploy(prod): …`
   ở pro-ticket-workload → Argo `root` rollout theo wave (hạ tầng → identity+catalog → inventory+payment → booking+notification →
-  loadtest+frontend → gateway), ~8–12′. Job xanh khi gateway báo đúng SHA.
+  loadtest+frontend → gateway), ~8–9′ (đo 2026-11-29). Job xanh khi gateway báo đúng SHA.
+  ⚠️ Lúc gateway đổi pod (hostPort) site public lỗi **~45 s** – task "Gateway không downtime".
 - Rollback: PR `git revert <commit deploy(prod)>` ở pro-ticket-workload → merge → Argo áp lại digest cũ theo wave.
   Gấp: Argo UI → app → History and Rollback (tạm thời – phải tắt auto-sync app đó, nếu không selfHeal trả về git).
 - Đổi cấu hình service: PR sửa `env.yaml` / `values/<svc>.yaml` → merge → Argo tự sync (app service, `infra`, ESO, otel đều auto).

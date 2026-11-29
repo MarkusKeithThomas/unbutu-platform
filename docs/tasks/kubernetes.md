@@ -21,9 +21,11 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
 ## Đang mở
 - [ ] **K8S-1 · còn: thử reboot** (hỏi người dùng – prod tắt ~2′): k3s tự lên sau tailscaled (drop-in `10-wait-tailscale.conf`),
   compose `prod`/SigNoz/`sds` cũng lên. Phần cài đặt đã xong – xem "Đã xong".
+- [ ] **Gateway không downtime khi deploy** (hỏi người dùng – đổi Funnel): hostPort → rollout gateway "tắt cũ rồi bật mới" = **~45 s
+  site public trả lỗi** mỗi lần deploy (đo 2026-11-29: 15:17:14 → 15:18:02). Hướng: Service ClusterIP cố định cho gateway (như Argo UI)
+  + `tailscale funnel` → ClusterIP, bỏ hostPort → rolling `maxSurge 1` (bản mới Ready mới tắt bản cũ).
 - [ ] **K8S-10 · còn**: **CronJob backup Postgres** (`pg_dump` → S3/ngoài máy, kiểm khôi phục được) – hiện KHÔNG có backup tự
-  động; dashboard SigNoz docker_stats → pod metrics (kubelet_stats); Tailscale (người dùng, admin console): xoá grant
-  `tag:ci → 100.67.135.86:22`, `tagOwners` `tag:ci` + `tests` liên quan, trust credential OIDC GitHub; pro-ticket-workload: SSM
+  động; dashboard SigNoz docker_stats → pod metrics (kubelet_stats); Tailscale `tag:ci` + trust credential: **đã xoá** (người dùng, 2026-11-29); pro-ticket-workload: SSM
   `/unbutu/prod/<svc>/env-map` (Terraform) chỉ `deploy.sh` từng đọc → bỏ được (env.yaml vẫn là nguồn cho Argo).
 
 ### Bài tập phụ (cluster B – k3d trên Mac, xen kẽ sau K8S-2)
@@ -94,4 +96,8 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
   qua Internet; xoá `deploy.yml`, `deploy.sh`, `compose.app.yml`, smoke compose; xoá secret `DEPLOY_SSH_KEY`, biến `DEPLOY_KNOWN_HOSTS`,
   `TS_OIDC_*`. **Server**: xoá 13 container + 3 volume + network `prod_default` + image cũ (−33 GB), `/opt/unbutu-platform/{bin,prod}`,
   user `deploy` + sudoers. **Tài liệu**: runbook `k8s.md`, ARCHITECTURE §2/§4.1/§4.3/§4.6/§6/§7, README, ADR-0005 bị thay thế.
+- 2026-11-29: **Deploy đầu tiên theo sync-wave** (Release `46276395476`, `2055f33`): commit GitOps `8a56665` 15:09:37 → pod lên đúng
+  thứ tự: identity+catalog 15:11:34 → inventory+payment 15:13:13 → booking+notification 15:14:43 → frontend+loadtest 15:16:03 →
+  gateway 15:17:14 (Ready 15:18:02); mỗi wave chờ wave trước Ready (~8 s). Job chờ gateway báo SHA: xanh sau ~495 s. 0 ERROR, 0 restart,
+  load 3,2–3,9 (lần deploy 9 JVM cùng lúc trước đó: 7,8).
   Repo GitOps private gói free → không có branch protection (push thẳng `main`).

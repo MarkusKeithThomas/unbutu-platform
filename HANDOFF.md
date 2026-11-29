@@ -5,10 +5,9 @@
 
 ## Làm tiếp – k3s + Argo CD (`docs/tasks/kubernetes.md`, runbook `docs/runbooks/k8s.md`)
 Prod trên k3s; compose cũ đã xoá hẳn. Deploy: Approve → digest vào `pro-ticket-workload/prod/k8s/apps/<svc>.yaml` → Argo theo sync-wave.
-1. **Kiểm bản Deploy đầu tiên theo sync-wave** (Release của #76): thứ tự pod lên đúng wave? job chờ gateway báo SHA xanh?
-   Nếu root không chờ wave (health Lua không có hiệu lực) → xem `kubectl -n argocd get app root -o json | jq .status.operationState`.
+1. Sync-wave đã chạy đúng (deploy `2055f33`, ~8′). Hỏi người dùng: gateway downtime ~45 s/deploy → Funnel → ClusterIP cố định?
 2. **CronJob backup Postgres** – hiện KHÔNG có backup tự động (chỉ snapshot `/root/k8s-cutover/pg_dumpall.sql`).
-3. Người dùng: xoá `tag:ci → :22` + trust credential OIDC trong Tailscale admin console. Dashboard SigNoz → pod metrics.
+3. Dashboard SigNoz → pod metrics. (Tailscale `tag:ci` + trust credential: người dùng đã xoá 2026-11-29.) Funnel `:10000` → `sds-web`: hỏi có cố ý không.
 4. Hỏi người dùng giờ reboot thử (K8S-1).
 
 ## Song song – Load test (`docs/tasks/loadtest.md`, runbook `docs/runbooks/loadtest.md`)
