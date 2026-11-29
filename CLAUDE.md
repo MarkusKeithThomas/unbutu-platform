@@ -30,6 +30,7 @@ Task theo từng mảng: `docs/tasks/<mảng>.md` – **chỉ đọc mục "Đan
 
 - Auto mode chặn Claude **merge PR** / **`terraform apply` bootstrap** khi người dùng chưa nói rõ → `terraform plan -out=b.tfplan`, người dùng chạy `! terraform -chdir=bootstrap apply b.tfplan`. Luôn apply bootstrap **trước** khi merge PR phụ thuộc nó.
 - Nhiều commit merge liên tiếp: concurrency `deploy-prod` chỉ giữ **1 deploy đang chờ duyệt** → Release cũ hiện `cancelled` là bình thường; Approve bản mới nhất.
+- Trước khi Approve: xem Actions còn bản Deploy cũ đang chờ không → **Cancel bản cũ trước**, chỉ Approve 1 bản. Cancel job lúc đang SSH **không dừng `deploy.sh` trên server** (chạy tới hết, giữ lock `/run/lock/unbutu-deploy.lock`) → bản sau fail "đang có lần deploy khác chạy" → chờ xong rồi Re-run failed jobs.
 - Không tự bấm Approve deploy (cổng duyệt của người dùng). Không chờ log dài bằng `gh run watch` – người dùng sẽ báo; kiểm tra bằng `gh run view --log-failed`.
 - Lệnh tương tác (`aws configure`, `ssh-copy-id`) không chạy được qua `!` → bảo người dùng mở Terminal riêng.
 - zsh: biến không tự tách từ (dùng mảng `R=(...)`, `"${R[@]}"`), `$s:l` là modifier, `echo ====` lỗi.
