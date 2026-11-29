@@ -1,0 +1,65 @@
+{{- if .Values.redis.enabled }}
+# Tồn kho giữ vé (Lua atomic) + cache catalog. AOF everysec, noeviction – giống compose (ADR tồn kho §12).
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  labels: {{- include "infra.labels" . | nindent 4 }}
+spec:
+  selector: { app.kubernetes.io/name: redis }
+  ports:
+    - { name: redis, port: 6379, targetPort: redis }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis
+  labels: {{- include "infra.labels" . | nindent 4 }}
+    app.kubernetes.io/name: redis
+spec:
+  serviceName: redis
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: redis }
+  template:
+    metadata:
+      labels: {{- include "infra.labels" . | nindent 8 }}
+        app.kubernetes.io/name: redis
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999                       # user redis trong image alpine
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: redis
+          image: {{ .Values.redis.image }}
+          args: [redis-server, --appendonly, "yes", --appendfsync, everysec, --save, "",
+                 --maxmemory, 192mb, --maxmemory-policy, noeviction]
+          ports:
+            - { name: redis, containerPort: 6379 }
+          resources: {{- toYaml .Values.redis.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+          readinessProbe:
+            exec: { command: [redis-cli, ping] }
+            periodSeconds: 5
+          livenessProbe:
+            exec: { command: [redis-cli, ping] }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 6
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: {{ .Values.storageClass }}
+        resources: { requests: { storage: {{ .Values.redis.storage }} } }
+{{ include "infra.clientAlias" (dict "root" . "name" "redis") }}
+{{- end }}
