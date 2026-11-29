@@ -2,4 +2,4 @@ apiVersion: v2
 name: otel-collector
 description: OTel Collector trong k3s – gom trace/metrics/log của pod rồi gửi sang SigNoz (compose) qua loopback (K8S-5)
 type: application
-version: 0.1.0
+version: 0.1.1

@@ -1,0 +1,13 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="IdentityServiceApplication" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot" nameIsGenerated="true">
+    <envs>
+      <env name="SPRING_PROFILES_ACTIVE" value="local" />
+      <env name="UI_BASE_URL" value="http://localhost:8080" />
+    </envs>
+    <module name="unbutu-platform.services.identity-service.main" />
+    <option name="SPRING_BOOT_MAIN_CLASS" value="com.unbutu.ticket.identity.IdentityServiceApplication" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

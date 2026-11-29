@@ -12,7 +12,7 @@ data:
 
       # Log pod (CRI: "<time> stdout F <dòng>"). Parser `container` lấy k8s.namespace/pod/container từ đường dẫn.
       # Sau đó bóc JSON ECS của Spring Boot giống ingester SigNoz (deploy/signoz/ingester/ingester.yaml, filelog/docker).
-      filelog/pods:
+      file_log/pods:
         include:
           {{- range .Values.logNamespaces }}
           - /var/log/pods/{{ . }}_*/*/*.log
@@ -55,7 +55,7 @@ data:
             field: attributes.trace_flags
 
       # CPU/RAM/network/fs từng pod + container (thay docker_stats sau cutover).
-      kubeletstats:
+      kubelet_stats:
         collection_interval: 30s
         auth_type: serviceAccount
         endpoint: "https://${env:NODE_IP}:10250"
@@ -68,7 +68,7 @@ data:
         limit_mib: {{ .Values.memoryLimitMiB }}
         spike_limit_mib: 50
       # Log: service.name = nhãn app.kubernetes.io/name của pod (catalog-service, postgres…), như compose service.
-      k8sattributes:
+      k8s_attributes:
         auth_type: serviceAccount
         passthrough: false
         pod_association:
@@ -90,7 +90,7 @@ data:
         timeout: 5s
 
     exporters:
-      otlphttp/signoz:
+      otlp_http/signoz:
         endpoint: {{ .Values.signozEndpoint }}
         compression: gzip
 
@@ -107,12 +107,12 @@ data:
         traces:
           receivers: [otlp]
           processors: [memory_limiter, resource/common, batch]
-          exporters: [otlphttp/signoz]
+          exporters: [otlp_http/signoz]
         metrics:
-          receivers: [otlp, kubeletstats]
+          receivers: [otlp, kubelet_stats]
           processors: [memory_limiter, resource/common, batch]
-          exporters: [otlphttp/signoz]
+          exporters: [otlp_http/signoz]
         logs:
-          receivers: [filelog/pods]
-          processors: [memory_limiter, k8sattributes, resource/common, batch]
-          exporters: [otlphttp/signoz]
+          receivers: [file_log/pods]
+          processors: [memory_limiter, k8s_attributes, resource/common, batch]
+          exporters: [otlp_http/signoz]
