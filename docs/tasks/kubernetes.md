@@ -21,8 +21,6 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
 ## Đang mở
 - [ ] **K8S-1 · còn: thử reboot** (hỏi người dùng – prod tắt ~2′): k3s tự lên sau tailscaled (drop-in `10-wait-tailscale.conf`),
   compose `prod`/SigNoz/`sds` cũng lên. Phần cài đặt đã xong – xem "Đã xong".
-- [ ] **K8S-7 · Argo CD – còn: người dùng bấm SYNC app `namespaces` trên UI** (đưa lên làm ngay sau K8S-1, 2026-11-29, người dùng chọn:
-  mọi task sau deploy qua Argo). Phần cài đã xong – xem "Đã xong". Cách thêm app: `pro-ticket-workload/prod/k8s/README.md`.
 - [ ] **K8S-2 · Helm chart chung `spring-service`** (`deploy/k8s/charts/`): Deployment + Service, probe `/actuator/health/{liveness,readiness}`,
   `resources` theo `mem_limit` hiện tại, `JAVA_TOOL_OPTIONS`/OTel agent, `SERVICE_NAME`, image **theo digest**, `envFrom` Secret của service;
   `values-<svc>.yaml` cho 8 service Spring + chart nhỏ cho `frontend`. Kiểm: `helm lint`, `helm template | kubeconform`.
@@ -67,3 +65,6 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
   Terraform bỏ qua `prod/k8s/**` (pro-ticket-workload #10, #11).
   Sự cố: Argo `DeadlineExceeded` khi đọc git – `cni0` còn MTU 1450 từ VXLAN sau khi đổi sang `host-gw`, pod mới MTU 1500 →
   gói lớn rơi (SSH bắt tay được, `git fetch` treo). Sửa: `ip link set cni0 mtu 1500` + restart pod cũ (sau reboot tự đúng).
+- 2026-11-29: K8S-7 xong hẳn – người dùng đổi mật khẩu admin, bấm SYNC app `namespaces` (Synced/Healthy, 3 namespace có
+  tracking-id của Argo); đã xoá `argocd-initial-admin-secret`. Bẫy: đổi mật khẩu → phiên cũ bị huỷ, bấm SYNC bị từ chối
+  âm thầm (`Unauthenticated`) → đăng nhập lại rồi mới sync.
