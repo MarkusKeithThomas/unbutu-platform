@@ -23,9 +23,6 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
   compose `prod`/SigNoz/`sds` cũng lên. Phần cài đặt đã xong – xem "Đã xong".
 - [ ] **K8S-6 · còn (làm ở K8S-9)**: đổi `hostPort.port` 18080 → 8080 trong `pro-ticket-workload/prod/k8s/values/api-gateway.yaml`
   sau khi stop gateway compose; Funnel không đổi. Phần thử đã xong – xem "Đã xong".
-- [ ] **K8S-8 · còn: chạy thật lần đầu** – người dùng Approve bản Deploy của commit K8S-8 → kiểm commit `deploy(prod): …` ở
-  pro-ticket-workload + Argo tự sync `catalog-service`/`api-gateway` lên digest mới. Còn ở K8S-9/10: bỏ SSH, chuyển job vào
-  `release.yml`, `ci.yml` kiểm `helm template` cho values prod. Phần code: xem "Đã xong".
 - [ ] **K8S-9 · Chạy thử + cutover** (1 lần thật, không có staging → checklist rollback viết trước): dựng đủ trên `:18080` song song ngắn,
   smoke; cửa sổ bảo trì: xả outbox → stop service compose → `pg_dump` → restore vào Postgres k8s → Redis trống (inventory dựng lại từ
   sổ cái Postgres) → topic Redpanda tạo lại → đổi gateway sang `:8080` → smoke + load test `browse` so baseline.
@@ -88,4 +85,9 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
   **ghi chỉ repo đó** (`GITOPS_DEPLOY_KEY`, secret environment `production` → chỉ sau Approve, chỉ `main`), `yq` đổi `image.digest` +
   `appVersion` trong `prod/k8s/values/<svc>.yaml` (chỉ service đã có file; kiểm `image.repository` khớp), commit `deploy(prod): …`,
   push (rebase + thử 3 lần). Argo: `catalog-service`, `api-gateway` bật **auto-sync + selfHeal + prune**; `infra`/ESO/otel vẫn tay.
+- 2026-11-29: **K8S-8 chạy thật lần đầu** (Release `46255350006` lần 2, commit `0d5d779`): commit GitOps `b5c99ef`
+  `deploy(prod): api-gateway catalog-service → 0d5d779` → Argo tự sync (≤ 3′, không bấm SYNC), 2 pod lên digest mới, gateway k8s
+  `:18080` → catalog 200, compose `:8080` 200. Lần 1 fail: bản Deploy cũ `782e31f` (chờ duyệt từ 09:17) cũng được Approve → bị cancel
+  giữa chừng nhưng `deploy.sh` trên server vẫn chạy hết (compose về `782e31f` vài phút) → giữ lock → bản mới fail "đang có lần deploy
+  khác chạy". Bài học ghi ở CLAUDE.md "Bẫy".
   Repo GitOps private gói free → không có branch protection (push thẳng `main`).
