@@ -21,9 +21,8 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
 ## Đang mở
 - [ ] **K8S-1 · còn: thử reboot** (hỏi người dùng – prod tắt ~2′): k3s tự lên sau tailscaled (drop-in `10-wait-tailscale.conf`),
   compose `prod`/SigNoz/`sds` cũng lên. Phần cài đặt đã xong – xem "Đã xong".
-- [ ] **K8S-2 · Helm chart chung `spring-service`** (`deploy/k8s/charts/`): Deployment + Service, probe `/actuator/health/{liveness,readiness}`,
-  `resources` theo `mem_limit` hiện tại, `JAVA_TOOL_OPTIONS`/OTel agent, `SERVICE_NAME`, image **theo digest**, `envFrom` Secret của service;
-  `values-<svc>.yaml` cho 8 service Spring + chart nhỏ cho `frontend`. Kiểm: `helm lint`, `helm template | kubeconform`.
+- [ ] **K8S-2 · còn: người dùng bấm SYNC app `catalog-service`** → pod `CreateContainerConfigError` (thiếu Secret
+  `catalog-service-env` – đúng dự kiến tới K8S-3/K8S-4). Chart + app đã xong – xem "Đã xong". Các service còn lại thêm values/app sau K8S-4.
 - [ ] **K8S-3 · Secret bằng External Secrets Operator**: cài ESO (Helm), `ClusterSecretStore` AWS (IAM user chỉ đọc `unbutu-server`,
   key do admin tạo thẳng vào K8s Secret qua pipe – không in ra), `ExternalSecret` mỗi service đọc SSM `/unbutu/prod/<svc>/env-map`
   + Secrets Manager → K8s Secret cùng key như `env/<svc>.env` hiện tại. `pro-ticket-workload` không đổi (chỉ thêm quyền nếu thiếu).
@@ -36,7 +35,7 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
   chọn khi làm). Kiểm: trace/log có `k8s.pod.name`, dashboard Service RED vẫn đủ panel.
 - [ ] **K8S-6 · Đường vào**: `api-gateway` dùng `hostPort` + `hostIP: 127.0.0.1` (lúc thử `:18080`, cutover `:8080`); Funnel không đổi.
   Kiểm: `ss -ltnp` chỉ `127.0.0.1`, `curl --resolve` từ Internet tới `/api/catalog/ping` (sau cutover).
-- [ ] **K8S-8 · CI/CD sang GitOps**: `release.yml` giữ nguyên (build 1 lần, push GHCR, `images.env` digest). `deploy.yml`: sau **Approve**
+- [ ] **K8S-8 · CI/CD sang GitOps**: `release.yml` giữ nguyên (build 1 lần, push GHCR, `images.env` digest) + **thêm job deploy ngay trong release.yml** (thay `deploy.yml`, xoá ở K8S-10): sau **Approve**
   (environment `production`) → không SSH nữa, mà commit/PR cập nhật digest vào `values` prod ở repo GitOps (token hẹp: fine-grained PAT
   hoặc GitHub App chỉ repo đó) → Argo CD sync (bật auto-sync + self-heal khi đã tin). Rollback = `git revert` / Argo rollback.
   `ci.yml`: thêm `helm lint` + `helm template` + `kubeconform` cho `deploy/k8s/**`. Kiểm từ Internet qua Funnel như cũ.
@@ -44,7 +43,11 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
   smoke; cửa sổ bảo trì: xả outbox → stop service compose → `pg_dump` → restore vào Postgres k8s → Redis trống (inventory dựng lại từ
   sổ cái Postgres) → topic Redpanda tạo lại → đổi gateway sang `:8080` → smoke + load test `browse` so baseline.
   Compose chỉ `stop` (không xoá volume) giữ 1 tuần để rollback.
-- [ ] **K8S-10 · Dọn dẹp + vận hành**: bỏ `deploy.sh`, `DEPLOY_SSH_KEY`, user `deploy`, ACL `tag:ci → :22` (tag:ci còn cần không?),
+- [ ] **K8S-10 · Dọn dẹp + vận hành**: **workflow** (người dùng yêu cầu 2026-11-29 – bớt CI): xoá `deploy.yml` (job duyệt +
+  commit digest đã gộp vào `release.yml` ở K8S-8; rollback = `git revert` ở pro-ticket-workload / Argo Rollback); `ci.yml` bỏ bước
+  smoke `compose.app.yml`; giữ `k8s.yml` riêng (gộp vào CI → sửa chart lại build image + Release). Đích: unbutu-platform còn
+  CI + Release + K8s manifests, pro-ticket-workload còn Terraform. Kèm xoá secret `DEPLOY_SSH_KEY`, biến `DEPLOY_KNOWN_HOSTS`.
+  Hạ tầng: bỏ `deploy.sh`, `DEPLOY_SSH_KEY`, user `deploy`, ACL `tag:ci → :22` (tag:ci còn cần không?),
   `compose.app.yml` prod; CronJob backup Postgres (`pg_dump` → nơi lưu ngoài máy); runbook `docs/runbooks/k8s.md` (kubectl, Argo
   rollback, khôi phục PVC, k3s upgrade); cập nhật `ARCHITECTURE.md` (§2, §4.3, §4.6, §6.2, §12), README, CLAUDE.md (quy tắc cổng).
 
@@ -68,3 +71,8 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
 - 2026-11-29: K8S-7 xong hẳn – người dùng đổi mật khẩu admin, bấm SYNC app `namespaces` (Synced/Healthy, 3 namespace có
   tracking-id của Argo); đã xoá `argocd-initial-admin-secret`. Bẫy: đổi mật khẩu → phiên cũ bị huỷ, bấm SYNC bị từ chối
   âm thầm (`Unauthenticated`) → đăng nhập lại rồi mới sync.
+
+- 2026-11-29: **K8S-2 chart `spring-service`** (`deploy/k8s/charts/`, #60): Deployment + Service theo digest (fail nếu thiếu),
+  probe Actuator (startup ≤ 300 s), non-root/root fs chỉ đọc/drop ALL, env từ Secret `<svc>-env` + OTel. Workflow `k8s.yml`
+  (helm lint --strict + kubeconform); `ci.yml` bỏ qua `deploy/k8s/**`. App `catalog-service` multi-source (chart repo này +
+  `pro-ticket-workload/prod/k8s/values/catalog-service.yaml`, PR #12). Thứ tự merge: chart trước, app sau.
