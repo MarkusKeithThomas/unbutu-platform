@@ -401,13 +401,13 @@ curl --resolve unbutu.tail3c11f4.ts.net:443:$IP https://unbutu.tail3c11f4.ts.net
 - **Có tên miền** → Cloudflare Tunnel (`cloudflared` → `127.0.0.1:8080`), chỉ đổi URL trong `vercel.json`.
 - **Cần ổn định** → chuyển `deploy/` sang VPS, đổi URL trong `vercel.json`. Không đổi code.
 - **Đổi/thêm backend observability** (Grafana LGTM, Datadog…) → chỉ đổi exporter ở OTel Collector, không sửa service (ADR-0006).
-- **Học K8s** → chuyển compose sang manifest k3s, giữ nguyên image.
+- **Học K8s** → chuyển compose sang k3s 1 node + Argo CD, giữ nguyên image (ADR-0010 đề xuất, task `docs/tasks/kubernetes.md`, 2026-11-29).
 
 ## 12. Quyết định
 Đã chốt:
 - [x] **Vé QR trong notification-service** (2026-11-21, ADR-0009): nghe `booking.confirmed` → vé + QR JWS ES256 (verify offline qua JWKS); UI hiện QR ngay sau thanh toán + lịch sử `/orders`. Email là bước sau. Package `ticket` tách được thành ticketing-service.
 - [x] **kafka-ui chỉ đọc** (kafbat, project `prod`) xem Redpanda để trace bug – `127.0.0.1:8091` → `tailscale serve :9443`, không Funnel; sửa dữ liệu Kafka chỉ bằng `rpk` qua SSH (ADR-0008, 2026-11-21).
-- [x] Docker Compose (không k3s/k8s).
+- [x] Docker Compose (không k3s/k8s) – sắp thay bằng k3s + Argo CD (ADR-0010, đang làm).
 - [x] Đo đạc service: **OpenTelemetry Java agent** (chỉ prod), log JSON ECS stdout có `trace_id`/`span_id`/`requestId` (ADR-0006, 2026-11-16).
 - [x] Observability: **SigNoz tự host** (log + metrics + trace + alert), đo đạc theo OpenTelemetry; trace qua `traceId` + `X-Request-Id` (ADR-0006, thay ELK + Prometheus/Grafana).
 - [x] 2 môi trường: **local** (MacBook) + **prod** (`unbutu`, qua CI/CD); không staging vì thiếu RAM (ADR-0003). Merge `main` → build image một lần → deploy prod cần duyệt (GitHub Environment `production`).
@@ -436,6 +436,7 @@ curl --resolve unbutu.tail3c11f4.ts.net:443:$IP https://unbutu.tail3c11f4.ts.net
 - [x] GitHub repo **public**: https://github.com/MarkusKeithThomas/unbutu-platform (commit author `chthuong` + email noreply GitHub).
 
 Còn mở:
+- [ ] **k3s + Argo CD** (ADR-0010, `docs/tasks/kubernetes.md`): vị trí repo GitOps (đề xuất `pro-ticket-workload/prod/k8s/`); Postgres/Redis/Redpanda vào k8s (đề xuất StatefulSet + `local-path`).
 - [ ] Frontend: React + Vite (đề xuất)?
 - [ ] Bật BIOS "Power On When AC Detected" – chờ người dùng xác nhận.
 - [ ] Chiến lược backup DB.
