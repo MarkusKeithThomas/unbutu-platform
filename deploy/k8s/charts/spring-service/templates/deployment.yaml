@@ -20,7 +20,7 @@ spec:
     matchLabels: {{- include "svc.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      labels: {{- include "svc.labels" . | nindent 8 }}
+      labels: {{- include "svc.podLabels" . | nindent 8 }}
     spec:
       automountServiceAccountToken: false   # service không gọi Kubernetes API
       terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
