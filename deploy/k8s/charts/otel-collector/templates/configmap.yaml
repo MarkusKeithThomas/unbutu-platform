@@ -1,0 +1,118 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-collector
+data:
+  config.yaml: |
+    receivers:
+      otlp:
+        protocols:
+          grpc: { endpoint: "${env:NODE_IP}:4317" }
+          http: { endpoint: "${env:NODE_IP}:4318" }
+
+      # Log pod (CRI: "<time> stdout F <dòng>"). Parser `container` lấy k8s.namespace/pod/container từ đường dẫn.
+      # Sau đó bóc JSON ECS của Spring Boot giống ingester SigNoz (deploy/signoz/ingester/ingester.yaml, filelog/docker).
+      filelog/pods:
+        include:
+          {{- range .Values.logNamespaces }}
+          - /var/log/pods/{{ . }}_*/*/*.log
+          {{- end }}
+        exclude:
+          - /var/log/pods/*_otel-collector-*/*/*.log
+        start_at: end
+        include_file_path: true
+        operators:
+          - type: container
+            id: cri
+          - type: json_parser
+            id: app_json
+            if: 'body matches "^\\s*\\{"'
+            parse_from: body
+            parse_to: attributes
+            on_error: send_quiet
+          - type: severity_parser
+            if: 'attributes.log != nil && attributes.log.level != nil'
+            parse_from: attributes.log.level
+            on_error: send_quiet
+          - type: trace_parser
+            if: 'attributes.trace_id != nil'
+            trace_id: { parse_from: attributes.trace_id }
+            span_id: { parse_from: attributes.span_id }
+            on_error: send_quiet
+          - type: move
+            if: 'attributes.message != nil'
+            from: attributes.message
+            to: body
+            on_error: send_quiet
+          - type: remove
+            if: 'attributes.ecs != nil'
+            field: attributes.ecs
+          - type: remove
+            if: 'attributes.service != nil'
+            field: attributes.service
+          - type: remove
+            if: 'attributes.trace_flags != nil'
+            field: attributes.trace_flags
+
+      # CPU/RAM/network/fs từng pod + container (thay docker_stats sau cutover).
+      kubeletstats:
+        collection_interval: 30s
+        auth_type: serviceAccount
+        endpoint: "https://${env:NODE_IP}:10250"
+        insecure_skip_verify: true   # cert kubelet tự ký của k3s; chỉ gọi trên chính node
+        metric_groups: [node, pod, container]
+
+    processors:
+      memory_limiter:
+        check_interval: 1s
+        limit_mib: {{ .Values.memoryLimitMiB }}
+        spike_limit_mib: 50
+      # Log: service.name = nhãn app.kubernetes.io/name của pod (catalog-service, postgres…), như compose service.
+      k8sattributes:
+        auth_type: serviceAccount
+        passthrough: false
+        pod_association:
+          - sources:
+              - { from: resource_attribute, name: k8s.pod.name }
+              - { from: resource_attribute, name: k8s.namespace.name }
+        extract:
+          metadata: [k8s.pod.name, k8s.namespace.name, k8s.deployment.name, k8s.statefulset.name, k8s.node.name]
+          labels:
+            - { tag_name: service.name, key: app.kubernetes.io/name, from: pod }
+      resource/common:
+        attributes:
+          - { key: host.name, value: unbutu, action: insert }
+          - { key: deployment.environment, value: {{ .Values.environment }}, action: insert }
+          - { key: k8s.cluster.name, value: unbutu, action: insert }
+      batch:
+        send_batch_size: 2000
+        send_batch_max_size: 4000
+        timeout: 5s
+
+    exporters:
+      otlphttp/signoz:
+        endpoint: {{ .Values.signozEndpoint }}
+        compression: gzip
+
+    extensions:
+      health_check:
+        endpoint: "${env:NODE_IP}:13133"
+
+    service:
+      extensions: [health_check]
+      telemetry:
+        metrics: { level: none }   # không mở cổng 8888 trên host
+        logs: { encoding: json }
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [memory_limiter, resource/common, batch]
+          exporters: [otlphttp/signoz]
+        metrics:
+          receivers: [otlp, kubeletstats]
+          processors: [memory_limiter, resource/common, batch]
+          exporters: [otlphttp/signoz]
+        logs:
+          receivers: [filelog/pods]
+          processors: [memory_limiter, k8sattributes, resource/common, batch]
+          exporters: [otlphttp/signoz]

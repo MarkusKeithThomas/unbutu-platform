@@ -1,0 +1,2 @@
+# Mặc định đã đủ để render – file này chỉ để CI có -f giống chart khác.
+environment: prod
