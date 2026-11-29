@@ -20,7 +20,7 @@ Vercel (UI tĩnh + CDN)
 Tailscale Funnel relay (IP công khai của Tailscale, chỉ chuyển tiếp TLS, không giải mã)
   │ đường hầm WireGuard (unbutu chủ động mở ra ngoài → không cần mở port router)
   ▼
-unbutu: tailscaled giải mã TLS → proxy http://127.0.0.1:8080
+unbutu: tailscaled giải mã TLS → proxy http://10.43.100.20:80 (Service api-gateway-public, k3s – kube-proxy → pod gateway Ready)
   ▼
 ┌──────────────── Docker network nội bộ "prod_default" ───────────┐
 │ api-gateway (Spring Cloud Gateway) :8080  ← DUY NHẤT publish port │
@@ -51,7 +51,7 @@ unbutu: tailscaled giải mã TLS → proxy http://127.0.0.1:8080
 - **Argo CD** (K8S-7, 2026-11-29) trong namespace `argocd`, đọc GitOps `pro-ticket-workload/prod/k8s/` (deploy key chỉ đọc). UI `https://unbutu.tail3c11f4.ts.net:10443` – `tailscale serve` (chỉ tailnet) → ClusterIP cố định `10.43.100.10`, không publish cổng trên host.
 - **Tailscale** 1.104.7, tài khoản tailnet của chủ repo.
   - Tailscale IP: `100.67.135.86` · MagicDNS: `unbutu.tail3c11f4.ts.net`
-  - **Funnel bật**: `https://unbutu.tail3c11f4.ts.net` (443) → `http://127.0.0.1:8080` (cấu hình lưu trong tailscaled, tồn tại qua reboot).
+  - **Funnel bật**: `https://unbutu.tail3c11f4.ts.net` (443) → `http://10.43.100.20:80` (ClusterIP cố định của gateway trên k3s, từ 2026-11-29; trước đó `127.0.0.1:8080`). Cấu hình lưu trong tailscaled, tồn tại qua reboot. Funnel `:10000` → `127.0.0.1:8090` (`sds-web`, ngoài repo).
   - **Key expiry: đã tắt** (node key không hết hạn).
   - **Tailscale SSH: KHÔNG bật** (chế độ "check" mặc định bắt xác thực trình duyệt → phá CI/automation). Dùng OpenSSH + key.
 - **Firewall ufw**: default deny incoming. Cho phép: mọi thứ trên `tailscale0`; `22/tcp` từ `192.168.1.0/24` (dự phòng LAN); `41641/udp` (Tailscale direct); `5353/udp` từ LAN (mDNS cho `unbutu.local`); từ `10.42.0.0/16` + `10.43.0.0/16` (pod/service k3s – chỉ tồn tại trong máy, 2026-11-29).
@@ -96,7 +96,7 @@ Dự án là **môi trường luyện kỹ năng backend/vận hành giống mô
 
 ### 4.1 Sơ đồ (trên unbutu)
 ```
-Internet ─▶ Funnel :443 ─▶ 127.0.0.1:8080 (hostPort pod api-gateway, k3s)
+Internet ─▶ Funnel :443 ─▶ 10.43.100.20:80 (Service api-gateway-public, ClusterIP cố định)
 Tailnet  ─▶ tailscale serve :8443  ─▶ 127.0.0.1:3301 (SigNoz UI)     ← chỉ trong tailnet, không Funnel
 Tailnet  ─▶ tailscale serve :9443  ─▶ 127.0.0.1:8091 (hostPort pod kafka-ui, chỉ đọc – ADR-0008)
 Tailnet  ─▶ tailscale serve :10443 ─▶ 10.43.100.10:80 (Argo CD UI, ClusterIP cố định – ADR-0010)
@@ -155,7 +155,7 @@ Mọi bước mang cùng `traceId` + `requestId` (REST header và message header
 | Namespace | `prod` (service), `infra` (stateful + kafka-ui + otel), `argocd`, `external-secrets` |
 | Deployment/Pod | chart chung `deploy/k8s/charts/spring-service` (frontend dùng cùng chart, uid 101); values ở `pro-ticket-workload/prod/k8s/values/<svc>.yaml` |
 | Service DNS | `http://<svc>:8080`; hạ tầng qua ExternalName `postgres`/`redis`/`redpanda` trong `prod` → giữ URL như compose |
-| Ingress | không có: Funnel → hostPort `127.0.0.1:8080` của pod gateway (rollout gateway tắt cũ rồi bật mới – **~45 s lỗi** mỗi deploy, chờ sửa) |
+| Ingress | không có: Funnel → Service `api-gateway-public` (ClusterIP cố định `10.43.100.20:80`) → pod gateway Ready; rolling `maxSurge 1` → deploy không downtime (đo 2026-11-29: 56/56 request 200 lúc rollout) |
 | ConfigMap/Secret | `env.yaml` (pro-ticket-workload) = Helm values: `env` → biến, `secrets` → ExternalSecret → ESO lấy từ AWS (ADR-0004) |
 | PersistentVolume | `local-path` (ổ máy unbutu) – backup Postgres: CronJob (chưa làm) |
 | Thứ tự rollout | Argo sync-wave trên Application: hạ tầng (âm) → identity+catalog → inventory+payment → booking+notification → loadtest+frontend → gateway |
@@ -186,7 +186,7 @@ Mọi bước mang cùng `traceId` + `requestId` (REST header và message header
 
 ### 4.5 Quy ước bắt buộc
 - API công khai dưới `/api/<domain>/**`; service gọi nhau bằng `http://<service-name>:8080`, URL từ biến môi trường.
-- **Không bao giờ** publish port ra `0.0.0.0` – Docker bỏ qua ufw. Prod gateway `127.0.0.1:8080`; cổng chỉ-tailnet bind vào IP Tailscale `100.67.135.86`.
+- **Không bao giờ** publish port ra `0.0.0.0` – Docker bỏ qua ufw. Prod gateway không mở cổng trên máy (Funnel → ClusterIP); cổng chỉ-tailnet bind vào IP Tailscale `100.67.135.86`.
 - Gọi HTTP giữa service **chỉ** dùng `RestClient.Builder`/`WebClient.Builder` do Spring inject (để tracing tự propagate header). Không `new RestTemplate()`.
 - Log ra **stdout**, định dạng JSON ECS (`logging.structured.format.console=ecs`), mỗi dòng có `trace.id`, `span.id`, `requestId`, `service.name`, `service.environment`. Không log password/token/PII.
 - Mỗi service có Actuator + `healthcheck`; `depends_on` chỉ trỏ tới hạ tầng (postgres, rabbitmq, redis), không trỏ tới service khác (service phải chịu được lúc service khác chưa sẵn sàng).
@@ -373,7 +373,7 @@ Mục tiêu: luyện các kỹ năng senior ngoài CI/CD + log + phân quyền +
 ```bash
 ssh unbutu                                   # vào server từ mọi mạng (admin)
 sudo tailscale funnel status                 # xem Funnel
-sudo tailscale funnel --bg 8080              # bật lại Funnel → 127.0.0.1:8080
+sudo tailscale funnel --bg --https=443 http://10.43.100.20:80   # bật lại Funnel → gateway (ClusterIP)
 sudo tailscale funnel --https=443 off        # tắt public
 export KUBECONFIG=~/.kube/unbutu.yaml       # từ Mac
 kubectl -n prod get pods; kubectl -n prod logs -f deploy/<svc>
