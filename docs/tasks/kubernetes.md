@@ -11,6 +11,8 @@ Hiện trạng server (đo 2026-11-29): i5-5200U 2 lõi/4 luồng (**CPU là gi�
 disk trống 395 GB, Ubuntu 24.04, kernel 6.8, cgroup v2. Chung máy: compose `observability` (SigNoz), `sds` + self-hosted runner
 repo khác – **không được làm hỏng**. k3s + Argo CD + ESO ≈ +1,2 GB → không chạy song song compose và k8s lâu (≈ 10 GB).
 
+Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 → 5 → 6 → 8 → 9 → 10.
+
 ## Đã chốt (2026-11-29, người dùng)
 - **Repo GitOps** = thư mục `prod/k8s/` trong `pro-ticket-workload` (Argo đọc bằng deploy key chỉ đọc).
 - **Stateful vào k8s**: Postgres/Redis/Redpanda thành StatefulSet + PVC `local-path`.
@@ -19,6 +21,8 @@ repo khác – **không được làm hỏng**. k3s + Argo CD + ESO ≈ +1,2 GB 
 ## Đang mở
 - [ ] **K8S-1 · còn: thử reboot** (hỏi người dùng – prod tắt ~2′): k3s tự lên sau tailscaled (drop-in `10-wait-tailscale.conf`),
   compose `prod`/SigNoz/`sds` cũng lên. Phần cài đặt đã xong – xem "Đã xong".
+- [ ] **K8S-7 · Argo CD – còn: người dùng bấm SYNC app `namespaces` trên UI** (đưa lên làm ngay sau K8S-1, 2026-11-29, người dùng chọn:
+  mọi task sau deploy qua Argo). Phần cài đã xong – xem "Đã xong". Cách thêm app: `pro-ticket-workload/prod/k8s/README.md`.
 - [ ] **K8S-2 · Helm chart chung `spring-service`** (`deploy/k8s/charts/`): Deployment + Service, probe `/actuator/health/{liveness,readiness}`,
   `resources` theo `mem_limit` hiện tại, `JAVA_TOOL_OPTIONS`/OTel agent, `SERVICE_NAME`, image **theo digest**, `envFrom` Secret của service;
   `values-<svc>.yaml` cho 8 service Spring + chart nhỏ cho `frontend`. Kiểm: `helm lint`, `helm template | kubeconform`.
@@ -34,9 +38,6 @@ repo khác – **không được làm hỏng**. k3s + Argo CD + ESO ≈ +1,2 GB 
   chọn khi làm). Kiểm: trace/log có `k8s.pod.name`, dashboard Service RED vẫn đủ panel.
 - [ ] **K8S-6 · Đường vào**: `api-gateway` dùng `hostPort` + `hostIP: 127.0.0.1` (lúc thử `:18080`, cutover `:8080`); Funnel không đổi.
   Kiểm: `ss -ltnp` chỉ `127.0.0.1`, `curl --resolve` từ Internet tới `/api/catalog/ping` (sau cutover).
-- [ ] **K8S-7 · Cài Argo CD** (Helm, bản tối giản: không dex, 1 replica, tắt notifications nếu không cần): UI chỉ tailnet qua
-  `tailscale serve` (cổng mới – hỏi người dùng), đăng nhập admin, repo GitOps đọc bằng deploy key chỉ đọc. App-of-apps +
-  AppProject `prod` (chỉ namespace `prod`/`infra`, chỉ repo GitOps). Sync policy ban đầu: **tay**.
 - [ ] **K8S-8 · CI/CD sang GitOps**: `release.yml` giữ nguyên (build 1 lần, push GHCR, `images.env` digest). `deploy.yml`: sau **Approve**
   (environment `production`) → không SSH nữa, mà commit/PR cập nhật digest vào `values` prod ở repo GitOps (token hẹp: fine-grained PAT
   hoặc GitHub App chỉ repo đó) → Argo CD sync (bật auto-sync + self-heal khi đã tin). Rollback = `git revert` / Argo rollback.
@@ -59,3 +60,10 @@ repo khác – **không được làm hỏng**. k3s + Argo CD + ESO ≈ +1,2 GB 
   pod có DNS + ra Internet; không cổng mới trên `0.0.0.0` (đổi flannel sang `host-gw` để bỏ VXLAN `udp 8472`); Docker/prod/SigNoz/`sds`
   không ảnh hưởng (`/api/catalog/ping` ok); RAM available 6,7 → 5,9 GiB. Namespace `prod`/`infra`/`argocd`/`external-secrets`.
   Kubeconfig Mac `~/.kube/unbutu.yaml` (qua tailnet).
+- 2026-11-29: **K8S-7 cài Argo CD** (chart `argo/argo-cd` 10.20.0, app v3.6.3; values `pro-ticket-workload/prod/k8s/argocd/values.yaml`):
+  không dex/notifications, RAM ~170 MiB lúc rảnh. UI **https://unbutu.tail3c11f4.ts.net:10443** (chỉ tailnet, `tailscale serve`
+  → Service `argocd-ui` ClusterIP cố định `10.43.100.10` – không publish cổng). Repo GitOps đọc bằng deploy key chỉ đọc
+  (Secret `argocd/repo-pro-ticket-workload`). App-of-apps: `root` (tự sync) → AppProject `prod` + app `namespaces` (sync tay).
+  Terraform bỏ qua `prod/k8s/**` (pro-ticket-workload #10, #11).
+  Sự cố: Argo `DeadlineExceeded` khi đọc git – `cni0` còn MTU 1450 từ VXLAN sau khi đổi sang `host-gw`, pod mới MTU 1500 →
+  gói lớn rơi (SSH bắt tay được, `git fetch` treo). Sửa: `ip link set cni0 mtu 1500` + restart pod cũ (sau reboot tự đúng).

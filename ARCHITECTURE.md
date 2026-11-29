@@ -48,6 +48,7 @@ unbutu: tailscaled giải mã TLS → proxy http://127.0.0.1:8080
 ### 2.2 Đã cấu hình trên server
 - **Docker** 29.9.3 + **Compose** v5.7.1, tự khởi động; user đã ở nhóm `docker`.
 - **k3s** `v1.37.2+k3s1` 1 node (K8S-1, ADR-0010, 2026-11-29) – chạy song song Docker (containerd riêng). API + kubelet chỉ trên IP tailnet, tắt Traefik/servicelb, flannel `host-gw`, `secrets-encryption`; chờ tailscaled có IP mới start. Cấu hình + cách cài: `deploy/k8s/k3s/`. Namespace: `prod`, `infra`, `argocd`, `external-secrets`. Kubeconfig Mac: `~/.kube/unbutu.yaml`.
+- **Argo CD** (K8S-7, 2026-11-29) trong namespace `argocd`, đọc GitOps `pro-ticket-workload/prod/k8s/` (deploy key chỉ đọc). UI `https://unbutu.tail3c11f4.ts.net:10443` – `tailscale serve` (chỉ tailnet) → ClusterIP cố định `10.43.100.10`, không publish cổng trên host.
 - **Tailscale** 1.104.7, tài khoản tailnet của chủ repo.
   - Tailscale IP: `100.67.135.86` · MagicDNS: `unbutu.tail3c11f4.ts.net`
   - **Funnel bật**: `https://unbutu.tail3c11f4.ts.net` (443) → `http://127.0.0.1:8080` (cấu hình lưu trong tailscaled, tồn tại qua reboot).

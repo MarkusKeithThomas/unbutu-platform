@@ -4,11 +4,12 @@
 > Chi tiết task: `docs/tasks/<mảng>.md` (chỉ đọc mục "Đang mở"). Cập nhật: 2026-11-29.
 
 ## Làm tiếp – Chuyển prod sang k3s + Argo CD (`docs/tasks/kubernetes.md`, ADR-0010 đề xuất)
-k3s đã cài và chạy (K8S-1, `deploy/k8s/k3s/`); kubeconfig Mac: `export KUBECONFIG=~/.kube/unbutu.yaml`.
-Đã chốt: repo GitOps = `pro-ticket-workload/prod/k8s/`; Postgres/Redis/Redpanda vào k8s.
-1. Hỏi người dùng giờ thử **reboot** server (prod tắt ~2′) để kiểm k3s tự lên.
-2. **K8S-2**: Helm chart chung `spring-service` (`deploy/k8s/charts/`) – cần cài `helm` trên Mac (hỏi trước; `brew install helm`).
-3. Sau: K8S-3 (ESO), K8S-4 (stateful).
+k3s chạy (K8S-1, `deploy/k8s/k3s/`), Argo CD chạy (K8S-7): UI `https://unbutu.tail3c11f4.ts.net:10443`, GitOps ở
+`pro-ticket-workload/prod/k8s/` (README cách thêm app). Kubeconfig Mac: `export KUBECONFIG=~/.kube/unbutu.yaml`. `helm` đã cài trên Mac.
+1. Người dùng đăng nhập UI (admin) + bấm **SYNC** app `namespaces`; sau đó xoá `argocd-initial-admin-secret` (đổi mật khẩu trước).
+2. Hỏi người dùng giờ thử **reboot** server (prod tắt ~2′) để kiểm k3s + Argo tự lên.
+3. **K8S-2**: Helm chart `spring-service` – đặt chart ở đâu (repo này `deploy/k8s/charts/` + Argo đọc repo public này, hay copy sang
+   pro-ticket-workload) → hỏi người dùng; thử 1 service (`catalog-service`, ns `prod`, chưa nhận traffic) qua Argo.
 
 ## Song song – Load test (`docs/tasks/loadtest.md`, runbook `docs/runbooks/loadtest.md`)
 1. **Rollout LT-B + LT-C** (#45 loadtest-service, #47 mua vé end-to-end – đã merge; secret + `loadtest_db` + env-map
