@@ -155,7 +155,7 @@ Mọi bước mang cùng `traceId` + `requestId` (REST header và message header
 | Namespace | `prod` (service), `infra` (stateful + kafka-ui + otel), `argocd`, `external-secrets` |
 | Deployment/Pod | chart chung `deploy/k8s/charts/spring-service` (frontend dùng cùng chart, uid 101); values ở `pro-ticket-workload/prod/k8s/values/<svc>.yaml` |
 | Service DNS | `http://<svc>:8080`; hạ tầng qua ExternalName `postgres`/`redis`/`redpanda` trong `prod` → giữ URL như compose |
-| Ingress | không có: Funnel → hostPort `127.0.0.1:8080` của pod gateway (rollout gateway tắt cũ rồi bật mới – vài giây) |
+| Ingress | không có: Funnel → hostPort `127.0.0.1:8080` của pod gateway (rollout gateway tắt cũ rồi bật mới – **~45 s lỗi** mỗi deploy, chờ sửa) |
 | ConfigMap/Secret | `env.yaml` (pro-ticket-workload) = Helm values: `env` → biến, `secrets` → ExternalSecret → ESO lấy từ AWS (ADR-0004) |
 | PersistentVolume | `local-path` (ổ máy unbutu) – backup Postgres: CronJob (chưa làm) |
 | Thứ tự rollout | Argo sync-wave trên Application: hạ tầng (âm) → identity+catalog → inventory+payment → booking+notification → loadtest+frontend → gateway |
