@@ -21,8 +21,7 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
 ## Đang mở
 - [ ] **K8S-1 · còn: thử reboot** (hỏi người dùng – prod tắt ~2′): k3s tự lên sau tailscaled (drop-in `10-wait-tailscale.conf`),
   compose `prod`/SigNoz/`sds` cũng lên. Phần cài đặt đã xong – xem "Đã xong".
-- [ ] **K8S-10 · còn**: **CronJob backup Postgres** (`pg_dump` → S3/ngoài máy, kiểm khôi phục được) – hiện KHÔNG có backup tự
-  động; dashboard SigNoz docker_stats → pod metrics (kubelet_stats); Tailscale `tag:ci` + trust credential: **đã xoá** (người dùng, 2026-11-29); SSM
+- [ ] **K8S-10 · còn**: cảnh báo khi Job `pg-backup` fail (hiện chỉ xem `kubectl get jobs`); dashboard SigNoz docker_stats → pod metrics (kubelet_stats); Tailscale `tag:ci` + trust credential: **đã xoá** (người dùng, 2026-11-29); SSM
   `/unbutu/prod/<svc>/env-map`: **đã xoá** (pro-ticket-workload #22, 2026-11-29). Tuỳ chọn: bootstrap còn cấp `ssm:*` trên
   `parameter/unbutu/*` cho role apply + boundary → thu hẹp khi sửa bootstrap lần tới.
 
@@ -102,4 +101,8 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
   `api-gateway-public` ClusterIP cố định `10.43.100.20:80` (pro-ticket-workload #23) → `sudo tailscale funnel --bg --https=443
   http://10.43.100.20:80` (đổi ~60 ms, 15:24 UTC) → bỏ hostPort (#24) → rolling `maxSurge 1`. Đo lúc rollout: 56/56 request public 200.
   `127.0.0.1:8080` đã đóng.
+- 2026-11-29: **Backup Postgres** (người dùng đồng ý ~0,40 USD/tháng – chủ yếu phí secret): bucket `unbutu-pg-backup-038774852192`
+  (versioning, SSE, chặn public, TLS-only, giữ 30 ngày) + user `backup/unbutu-pg-backup` chỉ PutObject (bootstrap, admin apply);
+  key → Secrets Manager `unbutu/prod/pg-backup` → ESO; chart infra 0.3.0 CronJob `pg-backup` 02:00 VN (#82, pro-ticket-workload #25).
+  Chạy thử: 9 file / 3,8 MB; diễn tập khôi phục 7 DB vào Postgres tạm khớp 100% số dòng; key bị chặn list/đọc/xoá.
   Repo GitOps private gói free → không có branch protection (push thẳng `main`).
