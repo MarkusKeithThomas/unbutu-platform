@@ -25,8 +25,9 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
   site public trả lỗi** mỗi lần deploy (đo 2026-11-29: 15:17:14 → 15:18:02). Hướng: Service ClusterIP cố định cho gateway (như Argo UI)
   + `tailscale funnel` → ClusterIP, bỏ hostPort → rolling `maxSurge 1` (bản mới Ready mới tắt bản cũ).
 - [ ] **K8S-10 · còn**: **CronJob backup Postgres** (`pg_dump` → S3/ngoài máy, kiểm khôi phục được) – hiện KHÔNG có backup tự
-  động; dashboard SigNoz docker_stats → pod metrics (kubelet_stats); Tailscale `tag:ci` + trust credential: **đã xoá** (người dùng, 2026-11-29); pro-ticket-workload: SSM
-  `/unbutu/prod/<svc>/env-map` (Terraform) chỉ `deploy.sh` từng đọc → bỏ được (env.yaml vẫn là nguồn cho Argo).
+  động; dashboard SigNoz docker_stats → pod metrics (kubelet_stats); Tailscale `tag:ci` + trust credential: **đã xoá** (người dùng, 2026-11-29); SSM
+  `/unbutu/prod/<svc>/env-map`: **đã xoá** (pro-ticket-workload #22, 2026-11-29). Tuỳ chọn: bootstrap còn cấp `ssm:*` trên
+  `parameter/unbutu/*` cho role apply + boundary → thu hẹp khi sửa bootstrap lần tới.
 
 ### Bài tập phụ (cluster B – k3d trên Mac, xen kẽ sau K8S-2)
 - [ ] **K8S-LAB-1 · Nhiều node**: k3d 1 server + 2 agent, cài chart của app; `kubectl drain`, `PodDisruptionBudget`, anti-affinity, node chết.
