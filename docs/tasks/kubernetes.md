@@ -19,8 +19,6 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
 - ufw thêm `allow from 10.42.0.0/16` + `10.43.0.0/16` (pod/service k3s).
 
 ## Đang mở
-- [ ] **K8S-1 · còn: thử reboot** (hỏi người dùng – prod tắt ~2′): k3s tự lên sau tailscaled (drop-in `10-wait-tailscale.conf`),
-  compose `prod`/SigNoz/`sds` cũng lên. Phần cài đặt đã xong – xem "Đã xong".
 - [ ] **K8S-10 · còn**: cảnh báo khi Job `pg-backup` fail (hiện chỉ xem `kubectl get jobs`); dashboard SigNoz docker_stats → pod metrics (kubelet_stats); Tailscale `tag:ci` + trust credential: **đã xoá** (người dùng, 2026-11-29); SSM
   `/unbutu/prod/<svc>/env-map`: **đã xoá** (pro-ticket-workload #22, 2026-11-29). Tuỳ chọn: bootstrap còn cấp `ssm:*` trên
   `parameter/unbutu/*` cho role apply + boundary → thu hẹp khi sửa bootstrap lần tới.
@@ -105,4 +103,8 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
   (versioning, SSE, chặn public, TLS-only, giữ 30 ngày) + user `backup/unbutu-pg-backup` chỉ PutObject (bootstrap, admin apply);
   key → Secrets Manager `unbutu/prod/pg-backup` → ESO; chart infra 0.3.0 CronJob `pg-backup` 02:00 VN (#82, pro-ticket-workload #25).
   Chạy thử: 9 file / 3,8 MB; diễn tập khôi phục 7 DB vào Postgres tạm khớp 100% số dòng; key bị chặn list/đọc/xoá.
+- 2026-11-29: **K8S-1 thử reboot** (từ xa, người dùng đồng ý): `systemctl reboot` 15:41:48 UTC → SSH lại 15:43:08 → node Ready 15:43:14
+  → mọi pod Ready 15:46:47. Site public lỗi 15:41:50 → 15:46:47 (**~5′**: máy lên ~80 s + 9 JVM khởi động cùng lúc ~3,5′ – sync-wave
+  không áp khi reboot). Funnel/serve (:443, :8443, :9443, :10443, :10000), SigNoz, `sds-web`, 15 app Argo Synced/Healthy, dữ liệu
+  Postgres/Redis còn nguyên, `cni0` MTU 1500, không cổng mới trên 0.0.0.0. Funnel `:10000` → `sds-web`: người dùng xác nhận cố ý public.
   Repo GitOps private gói free → không có branch protection (push thẳng `main`).
