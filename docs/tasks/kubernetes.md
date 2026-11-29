@@ -21,9 +21,6 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
 ## Đang mở
 - [ ] **K8S-1 · còn: thử reboot** (hỏi người dùng – prod tắt ~2′): k3s tự lên sau tailscaled (drop-in `10-wait-tailscale.conf`),
   compose `prod`/SigNoz/`sds` cũng lên. Phần cài đặt đã xong – xem "Đã xong".
-- [ ] **Gateway không downtime khi deploy** (hỏi người dùng – đổi Funnel): hostPort → rollout gateway "tắt cũ rồi bật mới" = **~45 s
-  site public trả lỗi** mỗi lần deploy (đo 2026-11-29: 15:17:14 → 15:18:02). Hướng: Service ClusterIP cố định cho gateway (như Argo UI)
-  + `tailscale funnel` → ClusterIP, bỏ hostPort → rolling `maxSurge 1` (bản mới Ready mới tắt bản cũ).
 - [ ] **K8S-10 · còn**: **CronJob backup Postgres** (`pg_dump` → S3/ngoài máy, kiểm khôi phục được) – hiện KHÔNG có backup tự
   động; dashboard SigNoz docker_stats → pod metrics (kubelet_stats); Tailscale `tag:ci` + trust credential: **đã xoá** (người dùng, 2026-11-29); SSM
   `/unbutu/prod/<svc>/env-map`: **đã xoá** (pro-ticket-workload #22, 2026-11-29). Tuỳ chọn: bootstrap còn cấp `ssm:*` trên
@@ -101,4 +98,8 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
   thứ tự: identity+catalog 15:11:34 → inventory+payment 15:13:13 → booking+notification 15:14:43 → frontend+loadtest 15:16:03 →
   gateway 15:17:14 (Ready 15:18:02); mỗi wave chờ wave trước Ready (~8 s). Job chờ gateway báo SHA: xanh sau ~495 s. 0 ERROR, 0 restart,
   load 3,2–3,9 (lần deploy 9 JVM cùng lúc trước đó: 7,8).
+- 2026-11-29: **Gateway không downtime** (người dùng đồng ý đổi Funnel): chart spring-service 0.5.0 `publicService` (#80) → Service
+  `api-gateway-public` ClusterIP cố định `10.43.100.20:80` (pro-ticket-workload #23) → `sudo tailscale funnel --bg --https=443
+  http://10.43.100.20:80` (đổi ~60 ms, 15:24 UTC) → bỏ hostPort (#24) → rolling `maxSurge 1`. Đo lúc rollout: 56/56 request public 200.
+  `127.0.0.1:8080` đã đóng.
   Repo GitOps private gói free → không có branch protection (push thẳng `main`).
