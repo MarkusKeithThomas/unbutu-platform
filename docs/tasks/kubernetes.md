@@ -21,13 +21,10 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
 ## Đang mở
 - [ ] **K8S-1 · còn: thử reboot** (hỏi người dùng – prod tắt ~2′): k3s tự lên sau tailscaled (drop-in `10-wait-tailscale.conf`),
   compose `prod`/SigNoz/`sds` cũng lên. Phần cài đặt đã xong – xem "Đã xong".
-- [ ] **K8S-10 · Dọn dẹp + vận hành**: **xoá volume/container compose `prod-*`** sau ~2026-12-06 nếu ổn (rollback: `docs/runbooks/k8s-cutover.md`).
-  **workflow** (người dùng yêu cầu 2026-11-29 – bớt CI): `deploy.yml` đã chỉ còn commit GitOps (#74) → gộp job vào `release.yml`, xoá file (rollback = `git revert` ở pro-ticket-workload / Argo Rollback); `ci.yml` bỏ bước
-  smoke `compose.app.yml`; giữ `k8s.yml` riêng (gộp vào CI → sửa chart lại build image + Release). Đích: unbutu-platform còn
-  CI + Release + K8s manifests, pro-ticket-workload còn Terraform. Kèm xoá secret `DEPLOY_SSH_KEY`, biến `DEPLOY_KNOWN_HOSTS`.
-  Hạ tầng: bỏ `deploy.sh`, `DEPLOY_SSH_KEY`, user `deploy`, ACL `tag:ci → :22` (tag:ci còn cần không?),
-  `compose.app.yml` prod; CronJob backup Postgres (`pg_dump` → nơi lưu ngoài máy); runbook `docs/runbooks/k8s.md` (kubectl, Argo
-  rollback, khôi phục PVC, k3s upgrade); dashboard SigNoz docker_stats → pod metrics (kubelet_stats); cập nhật `ARCHITECTURE.md` (§2, §4.3, §4.6, §6.2, §12), README, CLAUDE.md (quy tắc cổng).
+- [ ] **K8S-10 · còn**: **CronJob backup Postgres** (`pg_dump` → S3/ngoài máy, kiểm khôi phục được) – hiện KHÔNG có backup tự
+  động; dashboard SigNoz docker_stats → pod metrics (kubelet_stats); Tailscale (người dùng, admin console): xoá grant
+  `tag:ci → 100.67.135.86:22`, `tagOwners` `tag:ci` + `tests` liên quan, trust credential OIDC GitHub; pro-ticket-workload: SSM
+  `/unbutu/prod/<svc>/env-map` (Terraform) chỉ `deploy.sh` từng đọc → bỏ được (env.yaml vẫn là nguồn cho Argo).
 
 ### Bài tập phụ (cluster B – k3d trên Mac, xen kẽ sau K8S-2)
 - [ ] **K8S-LAB-1 · Nhiều node**: k3d 1 server + 2 agent, cài chart của app; `kubectl drain`, `PodDisruptionBudget`, anti-affinity, node chết.
@@ -90,4 +87,11 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
   Redpanda topic tạo lại rỗng (outbox xả, lag 0). Compose `prod-*` stop (giữ volume), `deploy.sh` → `deploy.sh.disabled-k8s`,
   Deploy chỉ commit GitOps (#74). Funnel không đổi. Kiểm: 9 deployment Ready, Funnel `/` + catalog + inventory 200, SigNoz có trace 8 service.
   Gồm phần còn lại của K8S-6 (gateway :8080).
+- 2026-11-29: **K8S-10 phần 1** (người dùng yêu cầu dọn sau khi mua vé + QR OK trên k8s): **sync-wave** (pro-ticket-workload #21) –
+  digest chuyển sang `apps/<svc>.yaml` (`helm.valuesObject`), wave: hạ tầng âm → identity+catalog(1) → inventory+payment(2) →
+  booking+notification(3) → loadtest+frontend(4) → gateway(5); health Lua cho Application (`argocd/values.yaml`, `helm upgrade`);
+  app hạ tầng auto-sync (namespaces/ESO/infra không prune). **CI/CD** (#76): job deploy gộp vào `release.yml`, chờ gateway báo SHA
+  qua Internet; xoá `deploy.yml`, `deploy.sh`, `compose.app.yml`, smoke compose; xoá secret `DEPLOY_SSH_KEY`, biến `DEPLOY_KNOWN_HOSTS`,
+  `TS_OIDC_*`. **Server**: xoá 13 container + 3 volume + network `prod_default` + image cũ (−33 GB), `/opt/unbutu-platform/{bin,prod}`,
+  user `deploy` + sudoers. **Tài liệu**: runbook `k8s.md`, ARCHITECTURE §2/§4.1/§4.3/§4.6/§6/§7, README, ADR-0005 bị thay thế.
   Repo GitOps private gói free → không có branch protection (push thẳng `main`).

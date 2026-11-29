@@ -7,7 +7,7 @@ File nguồn: `deploy/compose.observability.yml` + `deploy/signoz/`. Thư mục 
 - RAM trống ≥ 4 GiB (`free -h`). Stack dùng tối đa khoảng 3.8 GiB (ClickHouse 2g, SigNoz 512m, collector 512m, keeper 256m, 2 job một lần).
 - PR chứa compose đã merge vào `main`. Lấy file **đúng commit trên `main`**, không lấy từ nhánh.
 
-- Network `telemetry` phải tồn tại: project này tạo nó, `compose.app.yml` (prod) dùng `external: true`.
+- Network `telemetry`: project này tạo nó (prod trên k3s không dùng – gửi OTLP qua `127.0.0.1:14318`).
   Server mới chưa dựng SigNoz thì chạy `docker network create telemetry` trước lần deploy prod đầu tiên.
 
 ## 1. Chép cấu hình lên server (từ Mac, trong repo đã `git pull` ở `main`)
@@ -58,7 +58,7 @@ còn cổng 8443 **không** có Funnel. Kiểm tra từ ngoài tailnet: `curl --
 3. (Làm sau, theo §7) Tạo user `developer` với role Viewer.
 
 ## 5. Kiểm chứng log từ prod
-Label log trong `compose.app.yml` chỉ có hiệu lực **sau lần deploy prod kế tiếp** (container được tạo lại).
+(Lịch sử compose) Label log của container chỉ có hiệu lực sau khi tạo lại container. Prod trên k3s: log pod do otel-collector trong cluster gửi.
 Sau khi deploy:
 ```bash
 curl -s https://unbutu.tail3c11f4.ts.net/api/catalog/ping

@@ -33,7 +33,9 @@ Stop/start compose theo tên container (`docker stop prod-<svc>-1`) – containe
     đăng nhập; kafka-ui `:9443`; SigNoz có trace/log từ pod. Gỡ bỏ downtime.
 11. **Chặn compose bật lại**: merge unbutu-platform #74; trên server `sudo mv /opt/unbutu-platform/bin/deploy.sh{,.disabled-k8s}`.
 
-## Rollback (trong 1 tuần, khi k8s hỏng không sửa nhanh được)
+## Rollback (trong 1 tuần, khi k8s hỏng không sửa nhanh được) – HẾT HIỆU LỰC
+> 2026-11-29 (K8S-10): người dùng yêu cầu xoá compose cũ ngay → container/volume/`deploy.sh` đã xoá, không còn rollback về compose.
+> Còn: snapshot `/root/k8s-cutover/pg_dumpall.sql` (root 600). Giữ phần dưới làm tài liệu học.
 1. Tắt tự sync như bước 1; `kubectl -n prod scale deploy --all --replicas 0`; `kubectl -n infra scale deploy kafka-ui --replicas 0`
    (nhả cổng 8080/8091).
 2. Server: `docker start prod-postgres-1 prod-redis-1 prod-redpanda-1` → chờ healthy → `docker start` các container `prod-*` còn lại → Funnel tự về compose `:8080`.

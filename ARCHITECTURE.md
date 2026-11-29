@@ -64,8 +64,7 @@ unbutu: tailscaled giải mã TLS → proxy http://127.0.0.1:8080
 - Timezone hệ thống: UTC.
 - Đã kiểm thử reboot (2026-11-15): docker, tailscaled, ssh, ufw, container, Funnel tự lên lại; Funnel cần ~1 phút sau boot.
 - Container thử `hello` đã xoá; `127.0.0.1:8080` giờ là `prod-api-gateway-1`.
-- **Deploy** (§6.2): GitOps qua Argo CD (K8S-9, 2026-11-29). Compose app cũ: container `prod-*` **stop** + volume giữ tới ~2026-12-06 để rollback; `deploy.sh` đổi tên `deploy.sh.disabled-k8s`; `/opt/unbutu-platform/prod/` còn lại để rollback (`docs/runbooks/k8s-cutover.md`).
-- User **`deploy`** (uid 111, không thuộc nhóm docker): chỉ SSH bằng key của CI có forced command; sudoers `/etc/sudoers.d/unbutu-deploy` chỉ cho `deploy.sh -`.
+- **Deploy** (§6.2): GitOps qua Argo CD (K8S-9, 2026-11-29). Compose app cũ đã **xoá hẳn** (container, volume, image, `deploy.sh`, user `deploy` – K8S-10, 2026-11-29, theo yêu cầu người dùng). `/opt/unbutu-platform/` chỉ còn `observability/` (SigNoz). Snapshot dữ liệu lúc cutover: `/root/k8s-cutover/pg_dumpall.sql` (root 600).
 - **AWS CLI v2** (`/usr/local/bin/aws`, kiểm chữ ký GPG) + `/root/.aws` (600) = IAM user `unbutu-server` chỉ đọc (ADR-0004). Thêm gói `unzip`, `jq` có sẵn.
 
 ### 2.3 Truy cập từ máy dev (MacBook, `chaus-macbook-pro`, Tailscale IP `100.84.174.47`)
@@ -97,23 +96,25 @@ Dự án là **môi trường luyện kỹ năng backend/vận hành giống mô
 
 ### 4.1 Sơ đồ (trên unbutu)
 ```
-Internet ─▶ Funnel :443 ─▶ 127.0.0.1:8080 (prod gateway)
-Tailnet  ─▶ tailscale serve :8443 ─▶ 127.0.0.1:3301 (SigNoz UI)     ← chỉ trong tailnet, không Funnel
-Tailnet  ─▶ tailscale serve :9443 ─▶ 127.0.0.1:8091 (kafka-ui, chỉ đọc – ADR-0008)
+Internet ─▶ Funnel :443 ─▶ 127.0.0.1:8080 (hostPort pod api-gateway, k3s)
+Tailnet  ─▶ tailscale serve :8443  ─▶ 127.0.0.1:3301 (SigNoz UI)     ← chỉ trong tailnet, không Funnel
+Tailnet  ─▶ tailscale serve :9443  ─▶ 127.0.0.1:8091 (hostPort pod kafka-ui, chỉ đọc – ADR-0008)
+Tailnet  ─▶ tailscale serve :10443 ─▶ 10.43.100.10:80 (Argo CD UI, ClusterIP cố định – ADR-0010)
 (Không có staging trên server – môi trường thứ 2 là local trên MacBook, ADR-0003.)
 
-┌─ project "prod" (network prod_default) ─┐
-│ api-gateway ─┬─▶ identity / catalog     │
-│   + redis    ├─▶ booking ─▶ inventory   │
-│              └─▶ payment                │
-│ rabbitmq ─▶ notification                │
-│ postgres (DB riêng/service)             │
-└──────────────┬──────────────────────────┘
-               │ stdout JSON log (ECS) + OTLP (trace, metrics)
+┌─ k3s (1 node, ADR-0010) ──────────────────────────────────────────────┐
+│ ns prod : api-gateway ─┬─▶ identity / catalog                          │
+│                        ├─▶ booking ─▶ inventory      frontend (nginx)  │
+│                        └─▶ payment   notification    loadtest (k6)     │
+│ ns infra: postgres · redis · redpanda (StatefulSet, PVC local-path)    │
+│           kafka-ui · otel-collector (log pod + kubelet_stats + OTLP)   │
+│ ns argocd: Argo CD ◀── poll git pro-ticket-workload/prod/k8s           │
+│ ns external-secrets: ESO ◀── AWS Secrets Manager                       │
+└──────────────┬────────────────────────────────────────────────────────┘
+               │ OTLP (trace, metrics, log) → 127.0.0.1:14318
                ▼
-        ┌─ project "observability" (ADR-0006) ─────────────────────┐
-        │ otel-collector (đọc log Docker + nhận OTLP :4317/:4318)   │
-        │   ─▶ clickhouse ◀─ signoz (UI, query, alert)             │
+        ┌─ compose project "observability" (ADR-0006) ─────────────┐
+        │ signoz-ingester ─▶ clickhouse ◀─ signoz (UI, query, alert)│
         └──────────────────────────────────────────────────────────┘
 ```
 
@@ -148,19 +149,17 @@ Client ─POST /api/bookings (Idempotency-Key)─▶ gateway ─▶ booking-serv
 ```
 Mọi bước mang cùng `traceId` + `requestId` (REST header và message header).
 
-### 4.3 Ánh xạ Kubernetes ↔ Docker Compose
-| Kubernetes | Ở đây |
+### 4.3 Kubernetes trên k3s (từ 2026-11-29, ADR-0010)
+| Khái niệm | Ở đây |
 |---|---|
-| Namespace | Compose project riêng: `prod`, `observability` |
-| Deployment/Pod | 1 `service` trong compose |
-| Service DNS / ClusterIP | Tên service trên network nội bộ (`http://user-service:8080`), không khai báo `ports:` |
-| Ingress | `api-gateway` + Tailscale Funnel |
-| replicas | `deploy.replicas` (Docker DNS round-robin) |
-| resources.limits | `deploy.resources.limits` |
-| readiness/liveness | `healthcheck` (Actuator) + `depends_on: condition: service_healthy` |
-| ConfigMap/Secret (+ External Secrets) | `env_file: env/<svc>.env` do `deploy.sh` sinh từ AWS SSM (bản đồ) + Secrets Manager (value) – ADR-0004 |
-| PersistentVolume | named volume |
-| RBAC | Linux user + Tailscale ACL + SigNoz role (§7) |
+| Namespace | `prod` (service), `infra` (stateful + kafka-ui + otel), `argocd`, `external-secrets` |
+| Deployment/Pod | chart chung `deploy/k8s/charts/spring-service` (frontend dùng cùng chart, uid 101); values ở `pro-ticket-workload/prod/k8s/values/<svc>.yaml` |
+| Service DNS | `http://<svc>:8080`; hạ tầng qua ExternalName `postgres`/`redis`/`redpanda` trong `prod` → giữ URL như compose |
+| Ingress | không có: Funnel → hostPort `127.0.0.1:8080` của pod gateway (rollout gateway tắt cũ rồi bật mới – vài giây) |
+| ConfigMap/Secret | `env.yaml` (pro-ticket-workload) = Helm values: `env` → biến, `secrets` → ExternalSecret → ESO lấy từ AWS (ADR-0004) |
+| PersistentVolume | `local-path` (ổ máy unbutu) – backup Postgres: CronJob (chưa làm) |
+| Thứ tự rollout | Argo sync-wave trên Application: hạ tầng (âm) → identity+catalog → inventory+payment → booking+notification → loadtest+frontend → gateway |
+| RBAC | Linux user + Tailscale ACL + SigNoz role (§7); Argo UI chỉ admin |
 
 ### 4.4 API Gateway – các hạng mục system design (nghiên cứu & cài dần)
 | Ưu tiên | Hạng mục | Cách làm (Spring Cloud Gateway) |
@@ -201,7 +200,8 @@ Chỉ 1 môi trường trên server (`prod`) – không có staging vì laptop k
 
 | Nhóm | Ước tính |
 |---|---|
-| prod: 7 service Spring Boot (~350–450 MB) + postgres + redis (~128 MB) + redpanda (limit 1,25 GB, đo ~100 MB) | ~4,5 GB |
+| prod (k3s): 7 service Spring Boot (limit 512 MiB) + postgres + redis + redpanda (limit 1,25 GiB) + kafka-ui | ~4,5 GB |
+| k3s + Argo CD + ESO + otel-collector | ~1 GB |
 | observability: SigNoz – ClickHouse (limit ~2 GB) + OTel Collector + SigNoz UI/query (ADR-0006) | ~3 GB |
 | prod: `loadtest-service` (JVM ≤ 256 MB heap + k6, `mem_limit 1536m`, `cpus: 1`) – chỉ tốn nhiều khi đang chạy load test | ~0,3 GB lúc rảnh / ≤ 1,5 GB |
 | OS + Docker + Tailscale | ~1 GB |
@@ -259,12 +259,11 @@ unbutu-platform/
 │   ├── postgres/init/          # tạo database cho từng service
 │   ├── signoz/                 # config ClickHouse/Keeper/otel-collector cho SigNoz (ADR-0006)
 │   ├── compose.observability.yml # SigNoz trên server – admin chạy tay (docs/runbooks/signoz.md)
-│   ├── scripts/deploy.sh       # deploy prod trên server: env từ AWS + compose theo digest + rollback
-│   ├── compose.app.yml         # prod trên server (image theo digest, env_file từ deploy.sh)
+│   ├── k8s/                    # k3s config (admin cài tay) + Helm chart spring-service, infra, otel-collector
 │   └── compose.local.yml
 ├── docs/{adr,postmortems,runbooks,diagrams}/ · docs/setup-steps.md
 ├── tools/{k6,chaos}/
-└── .github/workflows/          # ci.yml · release.yml · deploy.yml
+└── .github/workflows/          # ci.yml · release.yml (build + deploy GitOps) · k8s.yml (helm lint + kubeconform)
 ```
 Đã có code: `api-gateway`, `catalog-service`. Chưa có: các service còn lại, `libs/*`, `frontend/`, `pull_request_template.md`. `deploy/compose.observability.yml` đã soạn, chưa dựng.
 
@@ -272,9 +271,9 @@ unbutu-platform/
 | Sự kiện | Việc làm | Môi trường |
 |---|---|---|
 | Mở/cập nhật PR | build, unit + integration test, build thử image (`ci.yml`, image bỏ đi) | – |
-| Merge `main` | `ci.yml` chạy lại trên main; CI xanh → `release.yml`: build image **một lần** → push `ghcr.io/<user>/<svc>:<sha>` → job deploy (environment `production`) **chờ duyệt** → deploy theo digest | **prod** |
+| Merge `main` | `ci.yml` chạy lại trên main; CI xanh → `release.yml`: build image **một lần** → push `ghcr.io/<user>/<svc>:<sha>` → job deploy (environment `production`) **chờ duyệt** → commit digest GitOps → Argo CD rollout | **prod** |
 | PR/merge **chỉ** đụng `*.md`, `docs/**`, `deploy/signoz/**`, `deploy/compose.observability.yml`, `deploy/compose.local.yml`, `deploy/k8s/**` (chart kiểm riêng ở `k8s.yml`) | `paths-ignore` trong `ci.yml` → không CI, không Release, không Deploy (không tốn build). Commit có lẫn file khác thì chạy đầy đủ | – |
-| Bấm Run lại / chọn SHA cũ | deploy lại image `:<sha>` đã có trên GHCR (rollback tay), không build lại | **prod**, cần duyệt |
+| Rollback | `git revert` commit `deploy(prod): …` ở pro-ticket-workload (PR) → Argo về digest cũ; hoặc Argo UI → History and Rollback (tạm, selfHeal sẽ trả về git) | **prod** |
 
 Chỉ 2 môi trường (ADR-0003): **local** (MacBook, `compose.local.yml` + IntelliJ) và **prod** (`unbutu`, qua CI/CD). Không có staging – laptop không đủ RAM.
 
@@ -285,22 +284,14 @@ Chỉ 2 môi trường (ADR-0003): **local** (MacBook, `compose.local.yml` + Int
 - `ci.yml` không huỷ lần chạy trên `main` (`cancel-in-progress` chỉ bật cho PR) → mỗi SHA trên main đều có kết quả CI xanh/đỏ; release chỉ chạy cho SHA có CI xanh.
 - Duyệt deploy: GitHub Environment `production` với required reviewers (miễn phí vì repo public); image đã push sẵn, chỉ bước deploy chờ bấm.
 
-Deploy (`deploy.yml`, gọi từ `release.yml` hoặc chạy tay để deploy lại/rollback theo SHA): chờ **Approve** (environment `production`, chỉ nhánh `main`) → lấy artifact `images-<sha>` → `tailscale/github-action` (OIDC federated identity, `tag:ci`, không có secret) → `ssh deploy@100.67.135.86` (key trong secret `DEPLOY_SSH_KEY`; `authorized_keys`: `restrict,from="100.64.0.0/10",command="sudo -n /opt/unbutu-platform/bin/deploy.sh -"`; sudoers `/etc/sudoers.d/unbutu-deploy` chỉ cho đúng lệnh đó) → `deploy.sh` đọc `images.env` từ stdin:
-1. kiểm tra `images.env` (chỉ image `ghcr.io/markuskeiththomas/*@sha256:…`);
-2. sinh `env/<svc>.env` (root 600) từ SSM `/unbutu/prod/<svc>/env-map` + Secrets Manager – thiếu biến → dừng;
-   + tải `compose.app.yml`, `postgres/init` đúng commit `GIT_SHA` từ GitHub (deploy.sh tự nó chỉ admin cài tay – CI không sửa được code chạy root);
-3. `docker compose -p prod pull` (thử 3 lần – mạng nhà hay đứt) `&& up -d --wait` + smoke test `GET /api/catalog/ping` qua gateway;
-4. lỗi → rollback về `images.current.env` (lần thành công trước; đã xảy ra thật với `4551749`). Lịch sử: `/opt/unbutu-platform/prod/deploy-history.log`.
-5. workflow kiểm tra từ Internet: phân giải qua DNS public (`1.1.1.1`) – trong tailnet MagicDNS trả IP 100.x và ACL chỉ cho `tag:ci` → `:22`.
-
-**Từ K8S-9 (2026-11-29) – hiện hành:** Deploy không SSH nữa (đoạn trên là lịch sử compose): Approve → commit digest GitOps (dưới đây) → Argo sync → kiểm qua Funnel. Tailscale OIDC / `DEPLOY_SSH_KEY` / user `deploy` chờ dọn ở K8S-10.
-
-**K8S-8 (2026-11-29, chuyển tiếp sang k3s – ADR-0010):** cùng lượt Approve, sau khi deploy compose + kiểm tra Internet xong,
-`deploy.yml` commit digest vào `pro-ticket-workload/prod/k8s/values/<svc>.yaml` (chỉ service đã có trên k8s) bằng deploy key **ghi**
-chỉ repo đó (secret `GITOPS_DEPLOY_KEY` của environment `production`) → Argo CD tự sync app service (≤ 3′, poll git). Runner không cần
-đường vào cluster. K8S-9/10: bỏ SSH/`deploy.sh`, chuyển job vào `release.yml`, xoá `deploy.yml`.
-
-Rollback tay: **Actions → Deploy → Run workflow** với SHA cũ (40 ký tự, artifact còn trong 90 ngày) → Approve. Chi tiết: ADR-0005.
+Deploy (job `deploy` trong `release.yml`, từ K8S-10 2026-11-29 – ADR-0010; lịch sử SSH + `deploy.sh`: ADR-0005):
+1. chờ **Approve** (environment `production`, chỉ nhánh `main`) → tải artifact `images-<sha>`;
+2. checkout `pro-ticket-workload` bằng deploy key **ghi chỉ repo đó** (secret `GITOPS_DEPLOY_KEY` của environment `production`);
+3. `yq` ghi digest + `appVersion` vào `prod/k8s/apps/<svc>.yaml` (`spec.sources[0].helm.valuesObject`) → commit `deploy(prod): … → <sha7>`;
+4. Argo CD (poll git ≤ 3′): app `root` thấy Application đổi → áp **theo sync-wave**, chờ app wave trước Healthy (health Lua của
+   Application trong `prod/k8s/argocd/values.yaml`) → không 9 JVM khởi động cùng lúc (postmortem 2026-11-22);
+5. job chờ gateway (wave cuối) báo đúng SHA ở `/actuator/info` **qua DNS public + Funnel** (≤ 25′) + `GET /api/catalog/ping`.
+Runner không vào server/cluster (không SSH, không kubeconfig).
 
 Cấu hình/secret (ADR-0004): repo private `pro-ticket-workload` (Terraform, PR → plan, merge → apply qua GitHub OIDC) giữ bản đồ biến từng service; value nhập trên AWS Console; server đọc bằng IAM user chỉ đọc `unbutu-server`.
 
@@ -313,12 +304,12 @@ Lưu ý: GitHub Environments có **required reviewers** cho repo **public** mi�
 | Vai trò | Ai | Được làm | Không được |
 |---|---|---|---|
 | **admin** | `chauhoaithuong` (máy MacBook) | Mọi thứ: SSH sudo, cấu hình server | – |
-| **deployer** | GitHub Actions (`tag:ci`) – **đã làm** | SSH user `deploy`, chỉ chạy `sudo -n deploy.sh -` (forced command + sudoers); Tailscale ACL chỉ `100.67.135.86:22` | shell tự do, sudo lệnh khác, đọc secret prod |
+| **deployer** | GitHub Actions – **đã làm** | Chỉ ghi repo GitOps `pro-ticket-workload` (deploy key, sau Approve); Argo CD trong cluster tự áp | vào server/cluster, đọc secret prod |
 | **developer** | Tài khoản Tailscale thứ 2 / thiết bị thứ 2 (đóng vai nhân viên) | SigNoz (role Viewer) – trace bug qua log/trace, không SSH. Quyền thêm (vd. `docker compose -p prod ps` qua sudoers giới hạn) sẽ chốt khi làm §7 | SSH prod, đọc `.env`, sửa container prod, xem log prod chứa PII nếu bị ẩn |
 
 Cơ chế:
-- **Linux**: user `deploy`, `dev`, không thuộc nhóm `docker` (nhóm docker = root); quyền cụ thể qua `/etc/sudoers.d/`.
-- **Tailscale ACL** (grants): `autogroup:member` → `*` và `tag:ci` → `100.67.135.86:22` **đã áp dụng**, kèm `tests` trong policy; `group:dev` → `unbutu:8443` (SigNoz UI) chưa làm.
+- **Linux**: user `dev` (chưa tạo), không thuộc nhóm `docker` (nhóm docker = root); quyền cụ thể qua `/etc/sudoers.d/`.
+- **Tailscale ACL** (grants): `autogroup:member` → `*` **đã áp dụng** (`tag:ci` → `:22` bỏ ở K8S-10 – CD không còn SSH), kèm `tests` trong policy; `group:dev` → `unbutu:8443` (SigNoz UI) chưa làm.
 - **SigNoz**: tài khoản admin (người dùng) + tài khoản `developer` role Viewer (xem log/trace/dashboard, không sửa alert/cấu hình). Kiểm chứng giới hạn role của bản Community khi dựng.
 - **GitHub**: environment `production` cần duyệt + chỉ nhánh `main` **đã làm**; branch protection `main` (bắt PR + CI xanh) **chưa bật**.
 
@@ -427,9 +418,9 @@ curl --resolve unbutu.tail3c11f4.ts.net:443:$IP https://unbutu.tail3c11f4.ts.net
 - [x] **Mỗi service = 1 module = 1 image = 1 container**, cả trên server lẫn local.
 - [x] **1 container Postgres dùng chung, mỗi service 1 database + 1 user** chỉ có quyền trên database của mình (`identity_db`, `catalog_db`, ...). Service chỉ tạo/sửa bảng của mình qua Flyway riêng; không đọc bảng service khác (gọi API/nghe event).
 - [x] **Chạy local kiểu hybrid**: mặc định mọi service trong container (`make up`); service đang code chạy trong IntelliJ với profile `local` (`make ide s=<service>`), gateway trong container gọi nó qua `host.docker.internal`. Mỗi service 1 port cố định trên máy (8080 gateway, 8081 identity, 8082 catalog, 8083 inventory, 8084 booking, 8085 payment, 8086 notification). Trên server service vẫn không mở port ra ngoài.
-- [x] Cấu hình + secret prod: repo private `pro-ticket-workload` (Terraform/GitOps, OIDC) giữ đường dẫn, value chỉ trong AWS Secrets Manager; `deploy.sh` lấy lúc deploy (ADR-0004).
+- [x] Cấu hình + secret prod: repo private `pro-ticket-workload` (Terraform/GitOps, OIDC) giữ đường dẫn, value chỉ trong AWS Secrets Manager; External Secrets Operator lấy vào Secret k8s (ADR-0004, ADR-0010).
 - [x] Spring Boot 4.1.2, Spring Cloud 2025.1.4 (Gateway 5.0.4), PostgreSQL 17.
-- [x] CD: deploy prod sau khi duyệt, qua Tailscale OIDC (`tag:ci`) + SSH forced command (ADR-0005).
+- [x] CD: deploy prod sau khi duyệt → commit digest GitOps → Argo CD theo sync-wave (ADR-0010; trước 2026-11-29: SSH forced command – ADR-0005).
 - [x] **Phân quyền API ghi tại service** (2026-11-21): catalog tự verify access token (RS256, JWKS nội bộ `http://identity-service:8080/.well-known/jwks.json`, `iss`, `token_use=access`), role lấy từ claim `roles`. Đường dẫn: đọc công khai `/api/catalog/**` (GET), ghi chỉ `/api/catalog/admin/**` (ADMIN). Gateway verify JWT (§4.4 P0) làm sau – service vẫn giữ kiểm tra (defense in depth).
 - [x] **Đường đọc của khách thiết kế cho 50k rps** (2026-11-21): API công khai catalog trả `Cache-Control: public, max-age=30, stale-while-revalidate` (CDN/edge gánh tải), URL không chứa thời gian/user (server tự lấy "now" làm tròn phút), phân trang Slice (không `COUNT`), 1 query có index, không N+1; API công khai không đọc token. Bước sau khi cần: cache trong app + read replica. Tồn kho realtime (A8b) tách sang inventory + Redis.
 - [x] **Thanh toán PAY-1** (2026-11-21): cổng giả lập nói đúng giao thức VNPay 2.1.0 (đổi sang sandbox = đổi cấu hình). IPN là nguồn sự thật; payment → `payment.result.v1` qua Outbox. Booking quyết toán trong consumer: gọi **đồng bộ** inventory `commit` / payment `refund` (cả hai idempotent, consumer retry vô hạn có backoff) – lệch có chủ đích so với thiết kế đích (`inventory.command.v1` qua Kafka) cho gọn; đổi sang command topic khi cần tách tải. Trả muộn: còn vé → `CONFIRMED`, hết vé → hoàn tiền; sổ cái inventory (`sold + n ≤ total`) là chốt chặn cuối chống oversell.
