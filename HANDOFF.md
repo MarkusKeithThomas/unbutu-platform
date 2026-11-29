@@ -4,11 +4,13 @@
 > Chi tiết task: `docs/tasks/<mảng>.md` (chỉ đọc mục "Đang mở"). Cập nhật: 2026-11-29.
 
 ## Làm tiếp – Chuyển prod sang k3s + Argo CD (`docs/tasks/kubernetes.md`, ADR-0010 đề xuất)
-k3s chạy (K8S-1, `deploy/k8s/k3s/`), Argo CD chạy (K8S-7): UI `https://unbutu.tail3c11f4.ts.net:10443`, GitOps ở
-`pro-ticket-workload/prod/k8s/` (README cách thêm app). Kubeconfig Mac: `export KUBECONFIG=~/.kube/unbutu.yaml`. `helm` đã cài trên Mac.
-1. Hỏi người dùng giờ thử **reboot** server (prod tắt ~2′) để kiểm k3s + Argo tự lên.
-2. **K8S-2**: Helm chart `spring-service` – đặt chart ở đâu (repo này `deploy/k8s/charts/` + Argo đọc repo public này, hay copy sang
-   pro-ticket-workload) → hỏi người dùng; thử 1 service (`catalog-service`, ns `prod`, chưa nhận traffic) qua Argo.
+Đã chạy: k3s (K8S-1), Argo CD UI `https://unbutu.tail3c11f4.ts.net:10443` (K8S-7), chart `spring-service` + app `catalog-service`
+(K8S-2, chưa Ready – chờ Secret). Kubeconfig Mac: `export KUBECONFIG=~/.kube/unbutu.yaml`. `helm` đã cài trên Mac.
+Nguyên tắc: service đã chạy thật trên k8s → stop bản compose (giữ volume) + sửa `deploy.sh` để deploy sau không bật lại.
+1. Kiểm người dùng đã SYNC `catalog-service` (pod `CreateContainerConfigError` là đúng).
+2. **K8S-3 ESO**: cài External Secrets qua Argo (chart `charts.external-secrets.io`, đã cho phép trong AppProject), `ClusterSecretStore`
+   AWS bằng IAM user chỉ đọc `unbutu-server` (key pipe thẳng từ `/root/.aws` vào Secret – không in), ExternalSecret `catalog-service-env`.
+3. Hỏi người dùng giờ thử **reboot** server (prod tắt ~2′).
 
 ## Song song – Load test (`docs/tasks/loadtest.md`, runbook `docs/runbooks/loadtest.md`)
 1. **Rollout LT-B + LT-C** (#45 loadtest-service, #47 mua vé end-to-end – đã merge; secret + `loadtest_db` + env-map
