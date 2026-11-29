@@ -51,7 +51,7 @@ spec:
     matchLabels: { app.kubernetes.io/name: postgres }
   template:
     metadata:
-      labels: {{- include "infra.labels" . | nindent 8 }}
+      labels: {{- include "infra.podLabels" . | nindent 8 }}
         app.kubernetes.io/name: postgres
       annotations:
         checksum/init: {{ .Files.Get "files/01-create-service-databases.sh" | sha256sum }}

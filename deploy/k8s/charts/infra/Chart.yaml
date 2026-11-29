@@ -2,4 +2,4 @@ apiVersion: v2
 name: infra
 description: Hạ tầng stateful của unbutu-platform trên k3s – Postgres, Redis, Redpanda, kafka-ui (K8S-4, ADR-0010)
 type: application
-version: 0.2.0
+version: 0.2.1
