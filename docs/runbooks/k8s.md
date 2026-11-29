@@ -41,10 +41,28 @@ Restart 1 service: `kubectl -n prod rollout restart deploy/<svc>` (không đổi
 ## Dữ liệu (PVC `local-path` trên ổ unbutu)
 - Postgres: `kubectl -n infra exec -it postgres-0 -- psql -U postgres -d <svc>_db`. Dump tay:
   `kubectl -n infra exec postgres-0 -- pg_dump -U postgres -Fc <db> > <db>.dump`. Khôi phục: `pg_restore --clean --if-exists`
-  (cách làm + kiểm số dòng: `docs/runbooks/k8s-cutover.md` bước 5). **Backup tự động: chưa có** (task K8S-10).
+  (cách làm + kiểm số dòng: `docs/runbooks/k8s-cutover.md` bước 5).
 - Redis: `kubectl -n infra exec -it redis-0 -- redis-cli`. Redpanda: `kubectl -n infra exec redpanda-0 -- rpk topic list`
   (kafka-ui chỉ đọc: `:9443`).
 - PVC nằm ở `/var/lib/rancher/k3s/storage/pvc-*` trên server. Xoá StatefulSet **không** xoá PVC; xoá PVC = mất dữ liệu.
+
+## Backup Postgres (CronJob `infra/pg-backup`, 02:00 giờ VN)
+- Mỗi ngày: `pg_dump -Fc` từng DB + `globals.sql` (role, không hash mật khẩu) + `SHA256SUMS` →
+  `s3://unbutu-pg-backup-038774852192/postgres/<UTC ts>/`. Giữ 30 ngày (lifecycle), versioning bật.
+- Key trong cluster (user `backup/unbutu-pg-backup`, Secret `infra/pg-backup-aws` qua ESO) **chỉ PutObject** – không list/đọc/xoá
+  (đã kiểm 2026-11-29). Hạ tầng: `pro-ticket-workload/bootstrap/pg-backup.tf` (admin apply).
+- Kiểm: `kubectl -n infra get cronjob pg-backup; kubectl -n infra get jobs` (Job giữ 7 ngày) · log: `kubectl -n infra logs job/<job> -c dump|upload`.
+  Chạy ngay: `kubectl -n infra create job pg-backup-tay-$(date +%H%M) --from=cronjob/pg-backup`.
+- **Khôi phục** (quyền admin từ Mac – key trong cluster không đọc được):
+  ```bash
+  aws s3 ls s3://unbutu-pg-backup-038774852192/postgres/                     # chọn bản <ts>
+  aws s3 cp --recursive s3://unbutu-pg-backup-038774852192/postgres/<ts>/ ./bk && cd bk && shasum -a 256 -c SHA256SUMS
+  # DB đích: dừng service dùng DB đó (scale 0 – tắt auto-sync trước, mục "Can thiệp tay"), rồi:
+  kubectl -n infra exec -i postgres-0 -- pg_restore -U postgres --clean --if-exists --exit-on-error -d <db> < <db>.dump
+  # Postgres mới tinh (mất PVC): script init tạo lại role + DB; globals.sql chỉ cần khi thiếu role.
+  ```
+  Diễn tập 2026-11-29: restore 7 DB vào Postgres tạm (`kubectl run restore-drill --image=postgres:17-alpine`) → số dòng từng bảng
+  khớp 100% với DB thật, owner đúng. Nên diễn tập lại mỗi quý. Mất key AWS (key rotation): tạo key mới → `put-secret-value`, xoá key cũ.
 
 ## Argo CD / k3s
 - Nâng cấp / đổi cấu hình Argo: `helm upgrade argocd argo/argo-cd -n argocd --version <v> -f ~/pro-ticket-workload/prod/k8s/argocd/values.yaml`.

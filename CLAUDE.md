@@ -38,6 +38,7 @@ Task theo từng mảng: `docs/tasks/<mảng>.md` – **chỉ đọc mục "Đan
 - Repo GitHub mới dùng **OIDC immutable subject**: `repo:<owner>@<id>/<repo>@<id>:…` (xem `gh api repos/<r>/actions/oidc/customization/sub`).
 - Trong tailnet MagicDNS trả IP 100.x → kiểm tra public: `dig +short @1.1.1.1 <host>` + `curl --resolve`.
 - Argo: app service auto-sync + selfHeal → `kubectl scale/edit` bị trả về git trong vài giây; muốn can thiệp tay: tắt `automated` ở `root` trước (root trả lại app con), xong `kubectl apply -f prod/k8s/root.yaml`. App `infra` sync tay.
-- Compose prod cũ đã **xoá hẳn** (2026-11-29) – không còn đường rollback về compose. Dữ liệu chỉ ở PVC k8s (+ snapshot cutover `/root/k8s-cutover/pg_dumpall.sql`) → **chưa có backup tự động** tới khi làm CronJob.
+- Compose prod cũ đã **xoá hẳn** (2026-11-29). Backup Postgres: CronJob `infra/pg-backup` 02:00 → S3 (key chỉ-ghi; khôi phục bằng quyền admin – runbook `k8s.md`).
+- Tạo access key AWS bằng pipe → `create-secret`: chạy lại khi secret đã có sẽ **tạo thêm key thừa** (lệnh sau lỗi) → kiểm `aws iam list-access-keys`, xoá key không nằm trong secret.
 - Digest nằm ở `apps/<svc>.yaml`, **không** ở `values/<svc>.yaml` (đặt ở values → app con tự sync ngay, mất thứ tự wave).
 - Không in value secret ra màn hình/log; key/secret đi thẳng qua pipe (AWS → ssh, ssh-keygen → `gh secret set`).

@@ -157,7 +157,7 @@ Mọi bước mang cùng `traceId` + `requestId` (REST header và message header
 | Service DNS | `http://<svc>:8080`; hạ tầng qua ExternalName `postgres`/`redis`/`redpanda` trong `prod` → giữ URL như compose |
 | Ingress | không có: Funnel → Service `api-gateway-public` (ClusterIP cố định `10.43.100.20:80`) → pod gateway Ready; rolling `maxSurge 1` → deploy không downtime (đo 2026-11-29: 56/56 request 200 lúc rollout) |
 | ConfigMap/Secret | `env.yaml` (pro-ticket-workload) = Helm values: `env` → biến, `secrets` → ExternalSecret → ESO lấy từ AWS (ADR-0004) |
-| PersistentVolume | `local-path` (ổ máy unbutu) – backup Postgres: CronJob (chưa làm) |
+| PersistentVolume | `local-path` (ổ máy unbutu) – backup Postgres: CronJob 02:00 → S3 chỉ-ghi, giữ 30 ngày (runbook `k8s.md`) |
 | Thứ tự rollout | Argo sync-wave trên Application: hạ tầng (âm) → identity+catalog → inventory+payment → booking+notification → loadtest+frontend → gateway |
 | RBAC | Linux user + Tailscale ACL + SigNoz role (§7); Argo UI chỉ admin |
 
