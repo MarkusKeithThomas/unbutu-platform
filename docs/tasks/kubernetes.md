@@ -21,19 +21,13 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
 ## Đang mở
 - [ ] **K8S-1 · còn: thử reboot** (hỏi người dùng – prod tắt ~2′): k3s tự lên sau tailscaled (drop-in `10-wait-tailscale.conf`),
   compose `prod`/SigNoz/`sds` cũng lên. Phần cài đặt đã xong – xem "Đã xong".
-- [ ] **K8S-6 · còn (làm ở K8S-9)**: đổi `hostPort.port` 18080 → 8080 trong `pro-ticket-workload/prod/k8s/values/api-gateway.yaml`
-  sau khi stop gateway compose; Funnel không đổi. Phần thử đã xong – xem "Đã xong".
-- [ ] **K8S-9 · Chạy thử + cutover** (1 lần thật, không có staging → checklist rollback viết trước): dựng đủ trên `:18080` song song ngắn,
-  smoke; cửa sổ bảo trì: xả outbox → stop service compose → `pg_dump` → restore vào Postgres k8s → Redis trống (inventory dựng lại từ
-  sổ cái Postgres) → topic Redpanda tạo lại → đổi gateway sang `:8080` → smoke + load test `browse` so baseline.
-  Compose chỉ `stop` (không xoá volume) giữ 1 tuần để rollback.
-- [ ] **K8S-10 · Dọn dẹp + vận hành**: **workflow** (người dùng yêu cầu 2026-11-29 – bớt CI): xoá `deploy.yml` (job duyệt +
-  commit digest đã gộp vào `release.yml` ở K8S-8; rollback = `git revert` ở pro-ticket-workload / Argo Rollback); `ci.yml` bỏ bước
+- [ ] **K8S-10 · Dọn dẹp + vận hành**: **xoá volume/container compose `prod-*`** sau ~2026-12-06 nếu ổn (rollback: `docs/runbooks/k8s-cutover.md`).
+  **workflow** (người dùng yêu cầu 2026-11-29 – bớt CI): `deploy.yml` đã chỉ còn commit GitOps (#74) → gộp job vào `release.yml`, xoá file (rollback = `git revert` ở pro-ticket-workload / Argo Rollback); `ci.yml` bỏ bước
   smoke `compose.app.yml`; giữ `k8s.yml` riêng (gộp vào CI → sửa chart lại build image + Release). Đích: unbutu-platform còn
   CI + Release + K8s manifests, pro-ticket-workload còn Terraform. Kèm xoá secret `DEPLOY_SSH_KEY`, biến `DEPLOY_KNOWN_HOSTS`.
   Hạ tầng: bỏ `deploy.sh`, `DEPLOY_SSH_KEY`, user `deploy`, ACL `tag:ci → :22` (tag:ci còn cần không?),
   `compose.app.yml` prod; CronJob backup Postgres (`pg_dump` → nơi lưu ngoài máy); runbook `docs/runbooks/k8s.md` (kubectl, Argo
-  rollback, khôi phục PVC, k3s upgrade); cập nhật `ARCHITECTURE.md` (§2, §4.3, §4.6, §6.2, §12), README, CLAUDE.md (quy tắc cổng).
+  rollback, khôi phục PVC, k3s upgrade); dashboard SigNoz docker_stats → pod metrics (kubelet_stats); cập nhật `ARCHITECTURE.md` (§2, §4.3, §4.6, §6.2, §12), README, CLAUDE.md (quy tắc cổng).
 
 ### Bài tập phụ (cluster B – k3d trên Mac, xen kẽ sau K8S-2)
 - [ ] **K8S-LAB-1 · Nhiều node**: k3d 1 server + 2 agent, cài chart của app; `kubectl drain`, `PodDisruptionBudget`, anti-affinity, node chết.
@@ -90,4 +84,10 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
   `:18080` → catalog 200, compose `:8080` 200. Lần 1 fail: bản Deploy cũ `782e31f` (chờ duyệt từ 09:17) cũng được Approve → bị cancel
   giữa chừng nhưng `deploy.sh` trên server vẫn chạy hết (compose về `782e31f` vài phút) → giữ lock → bản mới fail "đang có lần deploy
   khác chạy". Bài học ghi ở CLAUDE.md "Bẫy".
+- 2026-11-29: **K8S-9 cutover** (runbook `docs/runbooks/k8s-cutover.md`, downtime ~9′): chart spring-service 0.4.0 (uid đổi được),
+  infra 0.2.1 (kafka-ui; pod template không nhãn chart – #72, #73); pro-ticket-workload #19 (app + values 7 service), #20 (replicas 1,
+  gateway `127.0.0.1:8080`, kafka-ui `:8091`). Postgres `pg_dump | pg_restore --clean` 7 DB khớp số dòng; Redis `MIGRATE COPY` 45 key;
+  Redpanda topic tạo lại rỗng (outbox xả, lag 0). Compose `prod-*` stop (giữ volume), `deploy.sh` → `deploy.sh.disabled-k8s`,
+  Deploy chỉ commit GitOps (#74). Funnel không đổi. Kiểm: 9 deployment Ready, Funnel `/` + catalog + inventory 200, SigNoz có trace 8 service.
+  Gồm phần còn lại của K8S-6 (gateway :8080).
   Repo GitOps private gói free → không có branch protection (push thẳng `main`).

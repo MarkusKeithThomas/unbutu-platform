@@ -64,7 +64,7 @@ unbutu: tailscaled giải mã TLS → proxy http://127.0.0.1:8080
 - Timezone hệ thống: UTC.
 - Đã kiểm thử reboot (2026-11-15): docker, tailscaled, ssh, ufw, container, Funnel tự lên lại; Funnel cần ~1 phút sau boot.
 - Container thử `hello` đã xoá; `127.0.0.1:8080` giờ là `prod-api-gateway-1`.
-- **Deploy** (§6.2): `/opt/unbutu-platform/bin/deploy.sh` (root 755, admin cài tay), `/opt/unbutu-platform/prod/` (compose, `env/` 700, `releases/`, `images.current.env`, `deploy-history.log`).
+- **Deploy** (§6.2): GitOps qua Argo CD (K8S-9, 2026-11-29). Compose app cũ: container `prod-*` **stop** + volume giữ tới ~2026-12-06 để rollback; `deploy.sh` đổi tên `deploy.sh.disabled-k8s`; `/opt/unbutu-platform/prod/` còn lại để rollback (`docs/runbooks/k8s-cutover.md`).
 - User **`deploy`** (uid 111, không thuộc nhóm docker): chỉ SSH bằng key của CI có forced command; sudoers `/etc/sudoers.d/unbutu-deploy` chỉ cho `deploy.sh -`.
 - **AWS CLI v2** (`/usr/local/bin/aws`, kiểm chữ ký GPG) + `/root/.aws` (600) = IAM user `unbutu-server` chỉ đọc (ADR-0004). Thêm gói `unzip`, `jq` có sẵn.
 
@@ -293,6 +293,8 @@ Deploy (`deploy.yml`, gọi từ `release.yml` hoặc chạy tay để deploy l�
 4. lỗi → rollback về `images.current.env` (lần thành công trước; đã xảy ra thật với `4551749`). Lịch sử: `/opt/unbutu-platform/prod/deploy-history.log`.
 5. workflow kiểm tra từ Internet: phân giải qua DNS public (`1.1.1.1`) – trong tailnet MagicDNS trả IP 100.x và ACL chỉ cho `tag:ci` → `:22`.
 
+**Từ K8S-9 (2026-11-29) – hiện hành:** Deploy không SSH nữa (đoạn trên là lịch sử compose): Approve → commit digest GitOps (dưới đây) → Argo sync → kiểm qua Funnel. Tailscale OIDC / `DEPLOY_SSH_KEY` / user `deploy` chờ dọn ở K8S-10.
+
 **K8S-8 (2026-11-29, chuyển tiếp sang k3s – ADR-0010):** cùng lượt Approve, sau khi deploy compose + kiểm tra Internet xong,
 `deploy.yml` commit digest vào `pro-ticket-workload/prod/k8s/values/<svc>.yaml` (chỉ service đã có trên k8s) bằng deploy key **ghi**
 chỉ repo đó (secret `GITOPS_DEPLOY_KEY` của environment `production`) → Argo CD tự sync app service (≤ 3′, poll git). Runner không cần
@@ -382,10 +384,10 @@ ssh unbutu                                   # vào server từ mọi mạng (ad
 sudo tailscale funnel status                 # xem Funnel
 sudo tailscale funnel --bg 8080              # bật lại Funnel → 127.0.0.1:8080
 sudo tailscale funnel --https=443 off        # tắt public
-docker compose -p prod ps | logs -f <svc>    # prod
-sudo /opt/unbutu-platform/bin/deploy.sh <images.env>   # deploy tay (bình thường CI làm qua `deploy.sh -`)
-# rollback: GitHub → Actions → Deploy → Run workflow (sha cũ) → Approve
-sudo tail /opt/unbutu-platform/prod/deploy-history.log
+export KUBECONFIG=~/.kube/unbutu.yaml       # từ Mac
+kubectl -n prod get pods; kubectl -n prod logs -f deploy/<svc>
+# Argo UI: https://unbutu.tail3c11f4.ts.net:10443 (tailnet)
+# rollback: git revert commit `deploy(prod): …` ở pro-ticket-workload, hoặc Actions → Deploy → Run workflow (sha cũ) → Approve
 sudo ufw status verbose
 ```
 Kiểm tra từ Internet công khai (bỏ qua MagicDNS trên máy có Tailscale):
@@ -414,7 +416,7 @@ curl --resolve unbutu.tail3c11f4.ts.net:443:$IP https://unbutu.tail3c11f4.ts.net
 Đã chốt:
 - [x] **Vé QR trong notification-service** (2026-11-21, ADR-0009): nghe `booking.confirmed` → vé + QR JWS ES256 (verify offline qua JWKS); UI hiện QR ngay sau thanh toán + lịch sử `/orders`. Email là bước sau. Package `ticket` tách được thành ticketing-service.
 - [x] **kafka-ui chỉ đọc** (kafbat, project `prod`) xem Redpanda để trace bug – `127.0.0.1:8091` → `tailscale serve :9443`, không Funnel; sửa dữ liệu Kafka chỉ bằng `rpk` qua SSH (ADR-0008, 2026-11-21).
-- [x] Docker Compose (không k3s/k8s) – sắp thay bằng k3s + Argo CD (ADR-0010, đang làm).
+- [x] **k3s 1 node + Argo CD** (ADR-0010, cutover 2026-11-29): GitOps repo `pro-ticket-workload/prod/k8s/`, chart ở `deploy/k8s/charts/`, Postgres/Redis/Redpanda StatefulSet `local-path` ns `infra`, secret qua External Secrets ← AWS. Thay Docker Compose (ADR-0001).
 - [x] Đo đạc service: **OpenTelemetry Java agent** (chỉ prod), log JSON ECS stdout có `trace_id`/`span_id`/`requestId` (ADR-0006, 2026-11-16).
 - [x] Observability: **SigNoz tự host** (log + metrics + trace + alert), đo đạc theo OpenTelemetry; trace qua `traceId` + `X-Request-Id` (ADR-0006, thay ELK + Prometheus/Grafana).
 - [x] 2 môi trường: **local** (MacBook) + **prod** (`unbutu`, qua CI/CD); không staging vì thiếu RAM (ADR-0003). Merge `main` → build image một lần → deploy prod cần duyệt (GitHub Environment `production`).
@@ -443,7 +445,6 @@ curl --resolve unbutu.tail3c11f4.ts.net:443:$IP https://unbutu.tail3c11f4.ts.net
 - [x] GitHub repo **public**: https://github.com/MarkusKeithThomas/unbutu-platform (commit author `chthuong` + email noreply GitHub).
 
 Còn mở:
-- [ ] **k3s + Argo CD** (ADR-0010, `docs/tasks/kubernetes.md`): vị trí repo GitOps (đề xuất `pro-ticket-workload/prod/k8s/`); Postgres/Redis/Redpanda vào k8s (đề xuất StatefulSet + `local-path`).
 - [ ] Frontend: React + Vite (đề xuất)?
 - [ ] Bật BIOS "Power On When AC Detected" – chờ người dùng xác nhận.
 - [ ] Chiến lược backup DB.
