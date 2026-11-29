@@ -7,8 +7,7 @@
 Prod trên k3s; compose cũ đã xoá hẳn. Deploy: Approve → digest vào `pro-ticket-workload/prod/k8s/apps/<svc>.yaml` → Argo theo sync-wave.
 1. Sync-wave + gateway không downtime đã xong (Funnel → ClusterIP `10.43.100.20:80`).
 2. Backup Postgres đã chạy (CronJob 02:00 → S3). Sáng 2026-11-30 kiểm Job 02:00 thành công (`kubectl -n infra get jobs`). Chưa có cảnh báo khi fail.
-3. Dashboard SigNoz → pod metrics. (Tailscale `tag:ci` + trust credential, SSM env-map: đã xoá 2026-11-29.) Funnel `:10000` → `sds-web`: hỏi có cố ý không.
-4. Hỏi người dùng giờ reboot thử (K8S-1).
+3. Dashboard SigNoz → pod metrics. (Tailscale `tag:ci` + trust credential, SSM env-map: đã xoá 2026-11-29.)
 
 ## Song song – Load test (`docs/tasks/loadtest.md`, runbook `docs/runbooks/loadtest.md`)
 1. **Rollout LT-B + LT-C** (#45 loadtest-service, #47 mua vé end-to-end – đã merge; secret + `loadtest_db` + env-map

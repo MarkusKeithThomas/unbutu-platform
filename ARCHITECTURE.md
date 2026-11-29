@@ -51,7 +51,7 @@ unbutu: tailscaled giải mã TLS → proxy http://10.43.100.20:80 (Service api-
 - **Argo CD** (K8S-7, 2026-11-29) trong namespace `argocd`, đọc GitOps `pro-ticket-workload/prod/k8s/` (deploy key chỉ đọc). UI `https://unbutu.tail3c11f4.ts.net:10443` – `tailscale serve` (chỉ tailnet) → ClusterIP cố định `10.43.100.10`, không publish cổng trên host.
 - **Tailscale** 1.104.7, tài khoản tailnet của chủ repo.
   - Tailscale IP: `100.67.135.86` · MagicDNS: `unbutu.tail3c11f4.ts.net`
-  - **Funnel bật**: `https://unbutu.tail3c11f4.ts.net` (443) → `http://10.43.100.20:80` (ClusterIP cố định của gateway trên k3s, từ 2026-11-29; trước đó `127.0.0.1:8080`). Cấu hình lưu trong tailscaled, tồn tại qua reboot. Funnel `:10000` → `127.0.0.1:8090` (`sds-web`, ngoài repo).
+  - **Funnel bật**: `https://unbutu.tail3c11f4.ts.net` (443) → `http://10.43.100.20:80` (ClusterIP cố định của gateway trên k3s, từ 2026-11-29; trước đó `127.0.0.1:8080`). Cấu hình lưu trong tailscaled, tồn tại qua reboot. Funnel `:10000` → `127.0.0.1:8090` (`sds-web`, ngoài repo – **cố ý public**, người dùng xác nhận 2026-11-29).
   - **Key expiry: đã tắt** (node key không hết hạn).
   - **Tailscale SSH: KHÔNG bật** (chế độ "check" mặc định bắt xác thực trình duyệt → phá CI/automation). Dùng OpenSSH + key.
 - **Firewall ufw**: default deny incoming. Cho phép: mọi thứ trên `tailscale0`; `22/tcp` từ `192.168.1.0/24` (dự phòng LAN); `41641/udp` (Tailscale direct); `5353/udp` từ LAN (mDNS cho `unbutu.local`); từ `10.42.0.0/16` + `10.43.0.0/16` (pod/service k3s – chỉ tồn tại trong máy, 2026-11-29).

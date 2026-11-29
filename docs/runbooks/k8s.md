@@ -64,6 +64,11 @@ Restart 1 service: `kubectl -n prod rollout restart deploy/<svc>` (không đổi
   Diễn tập 2026-11-29: restore 7 DB vào Postgres tạm (`kubectl run restore-drill --image=postgres:17-alpine`) → số dòng từng bảng
   khớp 100% với DB thật, owner đúng. Nên diễn tập lại mỗi quý. Mất key AWS (key rotation): tạo key mới → `put-secret-value`, xoá key cũ.
 
+## Reboot máy
+Mọi thứ tự lên (đã thử 2026-11-29): k3s chờ tailscaled có IP (drop-in `10-wait-tailscale.conf`), container SigNoz/`sds` `unless-stopped`,
+Funnel/serve lưu trong tailscaled. Site public lỗi **~5′** (máy lên ~80 s + 9 JVM khởi động cùng lúc). Sau reboot kiểm:
+`kubectl get pods -A` (không còn pod chưa Ready), `kubectl -n argocd get app`, Funnel `https://unbutu.tail3c11f4.ts.net/`.
+
 ## Argo CD / k3s
 - Nâng cấp / đổi cấu hình Argo: `helm upgrade argocd argo/argo-cd -n argocd --version <v> -f ~/pro-ticket-workload/prod/k8s/argocd/values.yaml`.
 - Mật khẩu admin Argo: đổi trên UI (User Info). Không có SSO.
