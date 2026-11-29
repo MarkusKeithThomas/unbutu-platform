@@ -23,10 +23,9 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
   compose `prod`/SigNoz/`sds` cũng lên. Phần cài đặt đã xong – xem "Đã xong".
 - [ ] **K8S-6 · còn (làm ở K8S-9)**: đổi `hostPort.port` 18080 → 8080 trong `pro-ticket-workload/prod/k8s/values/api-gateway.yaml`
   sau khi stop gateway compose; Funnel không đổi. Phần thử đã xong – xem "Đã xong".
-- [ ] **K8S-8 · CI/CD sang GitOps**: `release.yml` giữ nguyên (build 1 lần, push GHCR, `images.env` digest) + **thêm job deploy ngay trong release.yml** (thay `deploy.yml`, xoá ở K8S-10): sau **Approve**
-  (environment `production`) → không SSH nữa, mà commit/PR cập nhật digest vào `values` prod ở repo GitOps (token hẹp: fine-grained PAT
-  hoặc GitHub App chỉ repo đó) → Argo CD sync (bật auto-sync + self-heal khi đã tin). Rollback = `git revert` / Argo rollback.
-  `ci.yml`: thêm `helm lint` + `helm template` + `kubeconform` cho `deploy/k8s/**`. Kiểm từ Internet qua Funnel như cũ.
+- [ ] **K8S-8 · còn: chạy thật lần đầu** – người dùng Approve bản Deploy của commit K8S-8 → kiểm commit `deploy(prod): …` ở
+  pro-ticket-workload + Argo tự sync `catalog-service`/`api-gateway` lên digest mới. Còn ở K8S-9/10: bỏ SSH, chuyển job vào
+  `release.yml`, `ci.yml` kiểm `helm template` cho values prod. Phần code: xem "Đã xong".
 - [ ] **K8S-9 · Chạy thử + cutover** (1 lần thật, không có staging → checklist rollback viết trước): dựng đủ trên `:18080` song song ngắn,
   smoke; cửa sổ bảo trì: xả outbox → stop service compose → `pg_dump` → restore vào Postgres k8s → Redis trống (inventory dựng lại từ
   sổ cái Postgres) → topic Redpanda tạo lại → đổi gateway sang `:8080` → smoke + load test `browse` so baseline.
@@ -85,3 +84,8 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
   `127.0.0.1:18080`: `/api/catalog/**` 200 (gọi catalog k8s, DB rỗng), `/api/identity/ping` 500 (chưa có identity trên k8s – đúng);
   IP tailnet/LAN đóng. Funnel vẫn → gateway compose `:8080` (200). RAM available 3,8 GiB.
   Phương án khác nếu muốn deploy gateway không downtime: Funnel → ClusterIP cố định (như Argo UI) thay hostPort – hỏi ở K8S-9.
+- 2026-11-29: **K8S-8 CD GitOps – code** : `deploy.yml` (sau deploy compose + kiểm Internet) checkout pro-ticket-workload bằng deploy key
+  **ghi chỉ repo đó** (`GITOPS_DEPLOY_KEY`, secret environment `production` → chỉ sau Approve, chỉ `main`), `yq` đổi `image.digest` +
+  `appVersion` trong `prod/k8s/values/<svc>.yaml` (chỉ service đã có file; kiểm `image.repository` khớp), commit `deploy(prod): …`,
+  push (rebase + thử 3 lần). Argo: `catalog-service`, `api-gateway` bật **auto-sync + selfHeal + prune**; `infra`/ESO/otel vẫn tay.
+  Repo GitOps private gói free → không có branch protection (push thẳng `main`).

@@ -293,6 +293,11 @@ Deploy (`deploy.yml`, gọi từ `release.yml` hoặc chạy tay để deploy l�
 4. lỗi → rollback về `images.current.env` (lần thành công trước; đã xảy ra thật với `4551749`). Lịch sử: `/opt/unbutu-platform/prod/deploy-history.log`.
 5. workflow kiểm tra từ Internet: phân giải qua DNS public (`1.1.1.1`) – trong tailnet MagicDNS trả IP 100.x và ACL chỉ cho `tag:ci` → `:22`.
 
+**K8S-8 (2026-11-29, chuyển tiếp sang k3s – ADR-0010):** cùng lượt Approve, sau khi deploy compose + kiểm tra Internet xong,
+`deploy.yml` commit digest vào `pro-ticket-workload/prod/k8s/values/<svc>.yaml` (chỉ service đã có trên k8s) bằng deploy key **ghi**
+chỉ repo đó (secret `GITOPS_DEPLOY_KEY` của environment `production`) → Argo CD tự sync app service (≤ 3′, poll git). Runner không cần
+đường vào cluster. K8S-9/10: bỏ SSH/`deploy.sh`, chuyển job vào `release.yml`, xoá `deploy.yml`.
+
 Rollback tay: **Actions → Deploy → Run workflow** với SHA cũ (40 ký tự, artifact còn trong 90 ngày) → Approve. Chi tiết: ADR-0005.
 
 Cấu hình/secret (ADR-0004): repo private `pro-ticket-workload` (Terraform, PR → plan, merge → apply qua GitHub OIDC) giữ bản đồ biến từng service; value nhập trên AWS Console; server đọc bằng IAM user chỉ đọc `unbutu-server`.
