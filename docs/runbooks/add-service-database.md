@@ -35,4 +35,4 @@ Sau đó mới merge PR service → deploy (Flyway của service tự tạo bả
 Password nằm ở **2 nơi** phải khớp: secret AWS (service đọc lúc deploy) và user Postgres. Thứ tự để không gián đoạn:
 1. Đổi value secret `unbutu/prod/<svc>-service` → `DB_PASSWORD` trên Console.
 2. Đổi password user Postgres bằng đúng value mới (pipe từ Secrets Manager như trên, câu `ALTER USER :"svc" WITH PASSWORD :'pw';`).
-3. Deploy lại (hoặc `deploy.sh` với images.env hiện tại) để service nhận env mới. Kết nối cũ trong pool vẫn chạy tới khi restart.
+3. Restart pod để nhận env mới (`kubectl -n prod rollout restart deploy/<svc>`; ExternalSecret cập nhật Secret ≤ 1h, hoặc annotate `force-sync`). Kết nối cũ trong pool vẫn chạy tới khi restart.

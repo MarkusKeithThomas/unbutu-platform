@@ -30,7 +30,7 @@ ssh unbutu 'docker exec prod-redpanda-1 rpk group seek <group> --to <offset|star
 ```
 
 ## Group kẹt `PREPARING_REBALANCE` sau rollback (static membership)
-Rollback `deploy.sh` từ bản có static membership (booking/inventory, `group.instance.id`) về bản cũ không có: member static
+Rollback từ bản có static membership (booking/inventory, `group.instance.id`) về bản cũ không có: member static
 cũ **không gửi LeaveGroup** khi tắt → broker chờ nó tới hết `session.timeout.ms` (**60 s**), trong lúc đó consumer mới
 không nhận partition (đo local 2026-11-21: app lên 09:28:01 → nhận partition 09:28:48, ~46 s). Tự hết, không cần làm gì;
 đơn chậm xác nhận ≤ 1 phút. Deploy lên (dynamic → static) **không** bị: member dynamic gửi LeaveGroup khi tắt.

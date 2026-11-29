@@ -1,6 +1,6 @@
 # ADR-0005: Deploy prod sau khi duyệt – Tailscale OIDC + SSH forced command
 
-- Trạng thái: Chấp nhận · 2026-11-15
+- Trạng thái: **Bị thay thế bởi ADR-0010** (2026-11-29: CD = commit digest GitOps → Argo CD; bỏ SSH, user `deploy`, `deploy.sh`, Tailscale OIDC) · trước đó: Chấp nhận · 2026-11-15
 - Liên quan: ADR-0003 (local + prod), ADR-0004 (cấu hình/secret trên AWS)
 
 ## Bối cảnh

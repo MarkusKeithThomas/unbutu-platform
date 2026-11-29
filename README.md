@@ -2,7 +2,7 @@
 
 Dự án luyện kỹ năng backend senior trong môi trường giống công ty:
 microservice Spring Boot, CI/CD có duyệt deploy, observability (SigNoz/OpenTelemetry), phân quyền, API Gateway.
-Chạy thật trên 1 server nhà (`unbutu`, Docker Compose) và public qua Tailscale Funnel.
+Chạy thật trên 1 server nhà (`unbutu`, **k3s + Argo CD** từ 2026-11-29) và public qua Tailscale Funnel.
 
 - Kiến trúc, hạ tầng, lộ trình: [ARCHITECTURE.md](ARCHITECTURE.md)
 - Quyết định kiến trúc: [docs/adr/](docs/adr/) · Runbook: [docs/runbooks/](docs/runbooks/) · Nhật ký setup: [docs/setup-steps.md](docs/setup-steps.md)
@@ -54,7 +54,7 @@ Chạy thật trên 1 server nhà (`unbutu`, Docker Compose) và public qua Tail
 
 ## Công nghệ
 Java 21 · Spring Boot 4.1 · Spring Cloud Gateway 5 (WebFlux) · PostgreSQL 17 + Flyway · Gradle Kotlin DSL ·
-Docker Compose · GitHub Actions + GHCR · Tailscale (Funnel, OIDC) · AWS SSM/Secrets Manager (cấu hình prod) · SigNoz.
+k3s + Helm + Argo CD (GitOps) + External Secrets · Docker Compose (local, SigNoz) · GitHub Actions + GHCR · Tailscale (Funnel) · AWS SSM/Secrets Manager (cấu hình prod) · SigNoz.
 Redpanda (Kafka API) + Transactional Outbox (ADR-0007). Dự kiến: Redis (giữ vé, Lua).
 
 ## Cấu trúc repo
@@ -63,11 +63,11 @@ services/<tên>/          # mỗi service = 1 module Gradle = 1 image = 1 contai
 libs/                    # platform-starter (requestId, access log), event-contracts – chưa có code
 deploy/
   compose.local.yml      # chạy ở máy dev (Makefile dùng)
-  compose.app.yml        # prod – chỉ deploy.sh dùng, không chạy tay
+  k8s/                   # prod trên k3s: config k3s + Helm chart (spring-service, infra, otel-collector)
   compose.observability.yml + signoz/   # SigNoz trên server – admin dựng tay (docs/runbooks/signoz.md)
-  docker/service.Dockerfile · postgres/init/ · scripts/deploy.sh
+  docker/service.Dockerfile · postgres/init/
 docs/                    # adr/, runbooks/, postmortems/, diagrams/, setup-steps.md
-.github/workflows/       # ci.yml · release.yml · deploy.yml
+.github/workflows/       # ci.yml · release.yml (build + deploy GitOps) · k8s.yml
 ```
 
 ## Chạy local
@@ -121,8 +121,9 @@ curl localhost:8080/api/catalog/events
 
 ## Deploy prod
 Không deploy tay. Merge `main` → CI → Release (build image **một lần**, deploy theo digest) → **Approve** trong tab Actions
-(environment `production`) → `deploy.sh` trên server, có smoke test và tự rollback khi lỗi.
-Rollback tay: Actions → Deploy → Run workflow với SHA cũ.
+(environment `production`) → CI commit digest vào repo GitOps `pro-ticket-workload` → Argo CD rollout lần lượt theo sync-wave
+→ job chờ gateway báo đúng SHA qua Internet. Rollback: `git revert` commit `deploy(prod): …` ở pro-ticket-workload.
+Vận hành (kubectl, Argo, rollback, khôi phục): `docs/runbooks/k8s.md`.
 Cấu hình/secret prod: khai báo trong repo private `pro-ticket-workload`, value chỉ nằm trên AWS (ADR-0004). Repo này không chứa secret.
 
 ## Observability
