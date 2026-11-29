@@ -1,6 +1,6 @@
 # ADR-0010: Chuyển prod sang k3s 1 node + Argo CD (GitOps)
 
-- Trạng thái: **Đề xuất** · 2026-11-29 – khi K8S-9 (cutover) xong → Chấp nhận, ADR-0001 → "Bị thay thế bởi ADR-0010".
+- Trạng thái: **Chấp nhận** · 2026-11-29 (cutover K8S-9 xong cùng ngày, downtime ~9′) · thay thế ADR-0001.
 - Task: `docs/tasks/kubernetes.md`.
 
 ## Bối cảnh

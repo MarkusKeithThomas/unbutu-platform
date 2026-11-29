@@ -3,15 +3,15 @@
 > Chỉ ghi việc tiếp theo. Cuối mỗi phiên **viết đè** file này. Không chép task đã xong.
 > Chi tiết task: `docs/tasks/<mảng>.md` (chỉ đọc mục "Đang mở"). Cập nhật: 2026-11-29.
 
-## Làm tiếp – Chuyển prod sang k3s + Argo CD (`docs/tasks/kubernetes.md`, ADR-0010 đề xuất)
-Xong K8S-1→8 (trừ reboot thử). CD chạy thật: Deploy (sau Approve) deploy compose **và** commit digest vào pro-ticket-workload →
-Argo tự sync `catalog-service` + `api-gateway` (k8s `127.0.0.1:18080`, chưa nhận traffic thật). Prod thật vẫn compose `:8080`.
-Argo UI `https://unbutu.tail3c11f4.ts.net:10443`. Kubeconfig Mac: `export KUBECONFIG=~/.kube/unbutu.yaml`.
-Nguyên tắc: service đã chạy thật trên k8s → stop bản compose (giữ volume) + sửa `deploy.sh` để deploy sau không bật lại.
-RAM available ~3,8 GiB → không thêm đủ 8 service khi compose còn chạy.
-1. **K8S-9 cutover**: viết checklist + rollback trước, hỏi người dùng giờ làm (có downtime). Chuẩn bị values/app 7 service còn lại.
-   Hỏi: Funnel → ClusterIP cố định thay hostPort? Giờ reboot thử (K8S-1)? Auto-sync + sync-waves cho app hạ tầng?
-2. K8S-10 dọn workflow/SSH/deploy.sh, CronJob backup Postgres, runbook.
+## Làm tiếp – k3s + Argo CD (`docs/tasks/kubernetes.md`, ADR-0010 chấp nhận)
+**Prod đã chạy trên k3s từ 2026-11-29 14:22 UTC** (cutover K8S-9, runbook `docs/runbooks/k8s-cutover.md`). Compose `prod-*` đang
+stop, giữ volume để rollback tới ~2026-12-06. Deploy = Approve → commit digest pro-ticket-workload → Argo tự sync (không SSH).
+Argo UI `https://unbutu.tail3c11f4.ts.net:10443`; kubeconfig Mac `export KUBECONFIG=~/.kube/unbutu.yaml`.
+1. Theo dõi 1–2 ngày: pod restart, RAM (`kubectl top` chưa có – xem SigNoz kubelet_stats), lỗi trong SigNoz. Người dùng thử mua vé thật.
+2. Bản Deploy đầu tiên theo đường mới (từ merge #74): người dùng Approve → kiểm commit `deploy(prod): …` + Argo sync 9 app + bước Funnel.
+3. K8S-10: gộp Deploy vào `release.yml`, bỏ smoke compose ở `ci.yml`, xoá SSH key/user `deploy`/ACL, CronJob backup Postgres,
+   runbook `k8s.md`, dashboard pod metrics, README/ARCHITECTURE (§4.3, §4.6). Sau ~2026-12-06: xoá container + volume compose.
+4. Hỏi người dùng: giờ reboot thử (K8S-1), auto-sync + sync-waves cho app hạ tầng.
 
 ## Song song – Load test (`docs/tasks/loadtest.md`, runbook `docs/runbooks/loadtest.md`)
 1. **Rollout LT-B + LT-C** (#45 loadtest-service, #47 mua vé end-to-end – đã merge; secret + `loadtest_db` + env-map
@@ -38,5 +38,5 @@ RAM available ~3,8 GiB → không thêm đủ 8 service khi compose còn chạy.
 ## Kiểm tra nhanh đầu phiên
 ```bash
 gh pr list; gh run list -L 5; gh pr list -R MarkusKeithThomas/pro-ticket-workload
-ssh -o BatchMode=yes unbutu 'sudo tail -2 /opt/unbutu-platform/prod/deploy-history.log; docker ps --format "{{.Names}} {{.Status}}"'
+ssh -o BatchMode=yes unbutu 'docker ps --format "{{.Names}} {{.Status}}"'
 ```

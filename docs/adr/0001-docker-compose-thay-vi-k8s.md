@@ -1,6 +1,6 @@
 # ADR-0001: Dùng Docker Compose thay vì k3s/k8s
 
-- Trạng thái: Chấp nhận · 2026-11-15
+- Trạng thái: **Bị thay thế bởi ADR-0010** (k3s + Argo CD, 2026-11-29) · Chấp nhận 2026-11-15
 
 ## Bối cảnh
 Chạy trên 1 máy (unbutu, 11 GiB RAM). Mục tiêu là luyện CI/CD, observability, phân quyền, gateway – không muốn tốn thời gian vận hành Kubernetes.
