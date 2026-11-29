@@ -3,3 +3,8 @@ image:
   repository: ghcr.io/markuskeiththomas/catalog-service
   digest: sha256:9e3570e8306df67c64748cb4a4b1a024336c112d9953f7c9eb5d1d1cbc2674db
 appVersion: fccff01
+env:
+  ENVIRONMENT: prod
+  DB_URL: jdbc:postgresql://postgres:5432/catalog_db
+secrets:
+  DB_PASSWORD: unbutu/prod/catalog-service#DB_PASSWORD

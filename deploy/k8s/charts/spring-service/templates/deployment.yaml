@@ -30,9 +30,11 @@ spec:
           image: "{{ .Values.image.repository }}@{{ .Values.image.digest }}"
           ports:
             - { name: http, containerPort: 8080 }
+          {{- if .Values.secrets }}
           envFrom:
             - secretRef:
-                name: {{ default (printf "%s-env" $name) .Values.envFromSecret }}
+                name: {{ $name }}-env   # ExternalSecret (externalsecret.yaml) tạo
+          {{- end }}
           env:
             - { name: APP_VERSION, value: {{ .Values.appVersion | quote }} }
             - { name: LOGGING_STRUCTURED_FORMAT_CONSOLE, value: ecs }
