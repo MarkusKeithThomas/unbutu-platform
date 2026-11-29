@@ -10,7 +10,7 @@ Spring Boot starter dùng chung cho **service Spring MVC (servlet)**. Gateway (W
 - `RestClientCustomizer`: `RestClient.Builder` được inject tự gửi kèm `X-Request-Id`. `traceparent` do OpenTelemetry Java agent lo.
 
 `trace_id`/`span_id` trong log do OpenTelemetry Java agent gắn vào MDC (chỉ bật ở prod, ADR-0006).
-Log JSON ECS bật bằng `LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs` (`deploy/compose.app.yml`).
+Log JSON ECS bật bằng `LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs` (chart `deploy/k8s/charts/spring-service`).
 
 **Dự kiến**
 - Xử lý lỗi theo RFC 9457 Problem Details, luôn kèm `requestId`.

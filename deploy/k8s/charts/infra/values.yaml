@@ -1,4 +1,4 @@
-# Hạ tầng stateful (namespace `infra`), cùng cấu hình với deploy/compose.app.yml. Argo nạp thêm
+# Hạ tầng stateful (namespace `infra`), cùng cấu hình với compose cũ (trước K8S-9). Argo nạp thêm
 # pro-ticket-workload/prod/services/postgres/env.yaml → `env:` / `secrets:` ở gốc là CỦA POSTGRES
 # (POSTGRES_USER, SERVICE_DATABASES, POSTGRES_PASSWORD, <SVC>_DB_PASSWORD) – ExternalSecret `postgres-env`.
 env: {}

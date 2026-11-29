@@ -37,7 +37,7 @@ services:
   redpanda:
     image: docker.redpanda.com/redpandadata/redpanda:v25.2.10
     # Local: GIỮ developer_mode của image (bỏ fsync, cho chạy với 512 MB) – mất dữ liệu local không sao.
-    # Prod (compose.app.yml) tắt developer_mode. auto_create_topics_enabled mặc định false ở cả hai.
+    # Prod (chart infra trên k3s) tắt developer_mode. auto_create_topics_enabled mặc định false ở cả hai.
     command:
       - redpanda
       - start
@@ -290,7 +290,7 @@ services:
     mem_limit: 512m
 
   # UI xem Kafka (topic, message, consumer group + lag, DLT) – http://localhost:8091. Local: cho phép thao tác
-  # (reset offset, gửi message thử); prod chỉ đọc (compose.app.yml, ADR-0008).
+  # (reset offset, gửi message thử); prod chỉ đọc (chart infra trên k3s, ADR-0008).
   kafka-ui:
     image: ghcr.io/kafbat/kafka-ui:v1.3.0
     depends_on:

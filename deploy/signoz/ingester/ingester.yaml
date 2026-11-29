@@ -18,7 +18,7 @@ receivers:
 
   # Log của service: stdout → Docker json-file (/var/lib/docker/containers/<id>/<id>-json.log).
   # Mỗi dòng: {"log":"...\n","stream":"stdout","time":"...","attrs":{"com.docker.compose.service":"...", ...}}
-  # `attrs` có nhờ logging.options.labels trong deploy/compose.app.yml.
+  # `attrs` có nhờ logging.options.labels của compose (prod trên k3s: otel-collector trong cluster đọc log pod).
   # Không có extension file_storage → không nhớ vị trí đọc; start_at: end để không đọc lại log cũ khi khởi động lại
   # (đổi lại: mất log trong lúc collector tắt – vẫn còn trong `docker logs`).
   filelog/docker:
@@ -56,7 +56,7 @@ receivers:
         if: 'attributes.time != nil'
         field: attributes.time
 
-      # 3a) Log JSON ECS của Spring Boot 4 (LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs, compose.app.yml) – dạng LỒNG NHAU:
+      # 3a) Log JSON ECS của Spring Boot 4 (LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs, chart spring-service) – dạng LỒNG NHAU:
       #     {"@timestamp":..,"log":{"level":"INFO","logger":".."},"message":"..","trace_id":"..","span_id":"..",
       #      "service":{..},"process":{..},"ecs":{..}, + key-value của access log: "http":{..},"url":{..},"requestId":".."}
       #     trace_id/span_id do OpenTelemetry Java agent gắn vào MDC (OBS-4).

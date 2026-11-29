@@ -1,6 +1,6 @@
 # Chart `infra`
 
-Postgres 17, Redis 7.4, Redpanda 25.2 cho prod trên k3s (K8S-4, ADR-0010) – cùng cấu hình `deploy/compose.app.yml`.
+Postgres 17, Redis 7.4, Redpanda 25.2 cho prod trên k3s (K8S-4, ADR-0010) – cùng cấu hình compose cũ (trước K8S-9).
 StatefulSet + PVC `local-path` (dữ liệu trên ổ máy `unbutu`), namespace `infra`. Service ExternalName `postgres`/`redis`/
 `redpanda` trong namespace `prod` → service giữ nguyên URL như compose.
 

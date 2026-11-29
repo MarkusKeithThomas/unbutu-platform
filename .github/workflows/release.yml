@@ -1,6 +1,10 @@
-# Release: khi CI trên main XANH → build image ĐÚNG MỘT LẦN cho commit đó, push lên GHCR theo SHA,
-# xuất images.env (image THEO DIGEST), rồi gọi deploy.yml – chờ người duyệt (environment production) mới deploy.
-# Nguyên tắc build một lần, deploy theo digest: ARCHITECTURE.md §6.2.
+# Release + Deploy prod (k3s + Argo CD, ADR-0010): khi CI trên main XANH →
+#   1. images: build image ĐÚNG MỘT LẦN cho commit đó, push GHCR, xuất images.env (image THEO DIGEST);
+#   2. deploy: chờ người duyệt (environment production) → ghi digest vào repo GitOps pro-ticket-workload
+#      (prod/k8s/apps/<svc>.yaml, helm.valuesObject) → Argo CD (root, sync-wave) rollout lần lượt: identity+catalog →
+#      inventory+payment → booking+notification → loadtest+frontend → api-gateway → job chờ gateway báo đúng SHA qua Internet.
+# Runner KHÔNG vào server/cluster: chỉ có deploy key ghi đúng repo GitOps. Rollback: `git revert` commit `deploy(prod): …`
+# ở pro-ticket-workload (Argo tự lùi), hoặc Argo UI → History and Rollback. Nguyên tắc: ARCHITECTURE.md §6.2.
 name: Release
 
 on:
@@ -74,7 +78,7 @@ jobs:
           echo "FRONTEND_IMAGE=$(docker inspect --format '{{index .RepoDigests 0}}' "$image:$SHA")" >> images.env
           echo "::endgroup::"
           echo "APP_VERSION=${SHA::7}" >> images.env
-          echo "GIT_SHA=$SHA" >> images.env   # deploy.sh tải compose.app.yml đúng commit này
+          echo "GIT_SHA=$SHA" >> images.env
           {
             echo "### Images cho \`${SHA::7}\`"
             echo '```'
@@ -90,15 +94,81 @@ jobs:
           path: images.env
           retention-days: 90
 
-  # Chờ người duyệt (GitHub Environment `production`) rồi deploy đúng digest vừa build.
+  # Chờ người duyệt (GitHub Environment `production`: required reviewer + chỉ nhánh main) rồi deploy đúng digest vừa build.
   deploy:
     name: Deploy prod
     needs: images
-    uses: ./.github/workflows/deploy.yml
-    with:
-      sha: ${{ github.event.workflow_run.head_sha }}
-    permissions:
-      contents: read
-      actions: read     # tải artifact images-<sha>
-      id-token: write   # OIDC → Tailscale
-    secrets: inherit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: https://unbutu.tail3c11f4.ts.net
+    # Mỗi lúc chỉ 1 deploy (2 commit digest không chen nhau); bản chờ duyệt mới thay bản chờ cũ.
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Lấy images.env
+        uses: actions/download-artifact@v7
+        with:
+          name: images-${{ env.SHA }}
+
+      # Deploy key GHI chỉ repo pro-ticket-workload (secret của environment production → chỉ có sau Approve).
+      - name: Lấy repo GitOps
+        uses: actions/checkout@v7
+        with:
+          repository: MarkusKeithThomas/pro-ticket-workload
+          ssh-key: ${{ secrets.GITOPS_DEPLOY_KEY }}
+          path: gitops
+
+      # Digest ở spec Application (không ở values/) → chỉ root thấy thay đổi → áp theo sync-wave, chờ wave trước Healthy.
+      - name: Ghi digest vào GitOps (Argo CD tự rollout theo wave)
+        env:
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          version=$(sed -nE 's/^APP_VERSION=([0-9a-f]{7,40})$/\1/p' images.env)
+          [[ -n $version ]] || { echo "::error::images.env thiếu APP_VERSION"; exit 1; }
+          cd gitops
+          changed=()
+          while IFS= read -r line; do
+            [[ $line =~ ^[A-Z][A-Z0-9_]*_IMAGE=(ghcr\.io/markuskeiththomas/([a-z0-9-]+))@(sha256:[0-9a-f]{64})$ ]] || continue
+            repo=${BASH_REMATCH[1]} svc=${BASH_REMATCH[2]} digest=${BASH_REMATCH[3]}
+            app=prod/k8s/apps/$svc.yaml values=prod/k8s/values/$svc.yaml
+            [[ -f $app && -f $values ]] || { echo "::error::$svc chưa có $app / $values trên k8s"; exit 1; }
+            [[ $(yq '.image.repository' "$values") == "$repo" ]] || { echo "::error::$values: image.repository khác $repo"; exit 1; }
+            D=$digest V=$version yq -i '.spec.sources[0].helm.valuesObject.image.digest = strenv(D) |
+                                        .spec.sources[0].helm.valuesObject.appVersion = strenv(V)' "$app"
+            git diff --quiet -- "$app" || changed+=("$svc")
+          done < ../images.env
+          if (( ${#changed[@]} == 0 )); then echo "Không có digest nào đổi"; exit 0; fi
+          git config user.name "unbutu-platform deploy"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qam "deploy(prod): ${changed[*]} → ${SHA::7}" \
+            -m "Từ unbutu-platform $SHA (run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID), duyệt bởi $ACTOR."
+          pushed=false
+          for i in 1 2 3; do
+            if git push -q origin HEAD:main; then pushed=true; break; fi
+            git pull --rebase -q origin main   # có commit khác chen vào (vd. PR cấu hình) → xếp lên trên rồi thử lại
+          done
+          $pushed || { echo "::error::không push được lên pro-ticket-workload sau 3 lần"; exit 1; }
+          { echo "### GitOps"; echo "Digest: \`${changed[*]}\` → \`${SHA::7}\`"; } >> "$GITHUB_STEP_SUMMARY"
+
+      # api-gateway ở wave CUỐI → gateway báo đúng SHA (/actuator/info) = mọi wave đã Healthy. Đi qua DNS public + Funnel
+      # (đúng đường người dùng thật). Argo poll git ≤ 3′ + mỗi wave ~1–2′ → chờ tối đa 25′.
+      - name: Chờ rollout xong (gateway báo ${{ env.SHA }} qua Internet)
+        run: |
+          host=unbutu.tail3c11f4.ts.net
+          ip=$(dig +short @1.1.1.1 "$host" A | tail -1)
+          [[ -n $ip ]] || { echo "::error::không phân giải được $host qua DNS public"; exit 1; }
+          want=${SHA::7}
+          for i in $(seq 1 100); do
+            got=$(curl -fsS -m 10 --resolve "$host:443:$ip" "https://$host/actuator/info" | jq -r '.build.version' || true)
+            [[ $got == "$want" ]] && { echo "Gateway chạy $got sau ~$((i*15))s"; break; }
+            echo "gateway: ${got:-?} (chờ $want)"; sleep 15
+          done
+          [[ $got == "$want" ]] || { echo "::error::sau 25′ gateway vẫn chưa chạy $want – xem Argo UI (:10443)"; exit 1; }
+          curl -fsS --resolve "$host:443:$ip" "https://$host/api/catalog/ping"
+          echo "Deploy \`$want\` xong: gateway + catalog trả lời qua Internet" >> "$GITHUB_STEP_SUMMARY"
