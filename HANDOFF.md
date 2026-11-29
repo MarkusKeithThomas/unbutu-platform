@@ -5,13 +5,12 @@
 
 ## Làm tiếp – Chuyển prod sang k3s + Argo CD (`docs/tasks/kubernetes.md`, ADR-0010 đề xuất)
 Xong: K8S-1 (k3s), K8S-7 (Argo CD UI `https://unbutu.tail3c11f4.ts.net:10443`), K8S-2 (chart `spring-service`), K8S-3 (ESO),
-K8S-4 (Postgres/Redis/Redpanda ns `infra`, rỗng). `catalog-service` trên k8s Ready nhưng **chưa nhận traffic** (DB rỗng).
-Kubeconfig Mac: `export KUBECONFIG=~/.kube/unbutu.yaml`. Người dùng cho phép Claude sync app `infra` – các app khác vẫn hỏi trước.
+K8S-4 (Postgres/Redis/Redpanda ns `infra`, rỗng), K8S-5 (OTel collector → SigNoz `127.0.0.1:14318`). `catalog-service` trên k8s Ready nhưng **chưa nhận traffic** (DB rỗng).
+Kubeconfig Mac: `export KUBECONFIG=~/.kube/unbutu.yaml`. Người dùng đã cho phép Claude sync `infra`, `otel-collector` + deploy SigNoz (K8S-5) – app/việc khác vẫn hỏi trước.
 Nguyên tắc: service đã chạy thật trên k8s → stop bản compose (giữ volume) + sửa `deploy.sh` để deploy sau không bật lại.
 RAM available ~4,1 GiB → không thêm đủ 8 service khi compose còn chạy.
-1. **K8S-5 OTel**: collector trong cluster (`otel-collector` ở ns `prod`) forward sang SigNoz compose – chọn cách nối không mở cổng LAN.
-2. **K8S-6 đường vào**: gateway `hostPort` `127.0.0.1:18080` (thử) → `:8080` lúc cutover.
-3. Values/app cho 7 service còn lại (chuẩn bị, `replicas: 0` tới K8S-9 vì RAM). Hỏi người dùng giờ **reboot** thử.
+1. **K8S-6 đường vào**: gateway `hostPort` `127.0.0.1:18080` (thử) → `:8080` lúc cutover.
+2. Values/app cho 7 service còn lại (chuẩn bị, `replicas: 0` tới K8S-9 vì RAM). Hỏi người dùng giờ **reboot** thử.
 
 ## Song song – Load test (`docs/tasks/loadtest.md`, runbook `docs/runbooks/loadtest.md`)
 1. **Rollout LT-B + LT-C** (#45 loadtest-service, #47 mua vé end-to-end – đã merge; secret + `loadtest_db` + env-map

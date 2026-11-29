@@ -21,9 +21,6 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
 ## Đang mở
 - [ ] **K8S-1 · còn: thử reboot** (hỏi người dùng – prod tắt ~2′): k3s tự lên sau tailscaled (drop-in `10-wait-tailscale.conf`),
   compose `prod`/SigNoz/`sds` cũng lên. Phần cài đặt đã xong – xem "Đã xong".
-- [ ] **K8S-5 · Nối observability**: SigNoz vẫn ở compose `observability`. Pod gửi OTLP tới 1 **OTel Collector trong cluster**
-  (`deploy/k8s/otel/`), collector này forward sang collector SigNoz mà không mở cổng ra LAN (bind `docker0`/`127.0.0.1` + hostNetwork,
-  chọn khi làm). Kiểm: trace/log có `k8s.pod.name`, dashboard Service RED vẫn đủ panel.
 - [ ] **K8S-6 · Đường vào**: `api-gateway` dùng `hostPort` + `hostIP: 127.0.0.1` (lúc thử `:18080`, cutover `:8080`); Funnel không đổi.
   Kiểm: `ss -ltnp` chỉ `127.0.0.1`, `curl --resolve` từ Internet tới `/api/catalog/ping` (sau cutover).
 - [ ] **K8S-8 · CI/CD sang GitOps**: `release.yml` giữ nguyên (build 1 lần, push GHCR, `images.env` digest) + **thêm job deploy ngay trong release.yml** (thay `deploy.yml`, xoá ở K8S-10): sau **Approve**
@@ -76,3 +73,9 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
   `/api/catalog/ping` ok, Flyway 5 migration, topic `catalog.event.v1` trên Redpanda k8s. RAM available 6,7 → 4,1 GiB
   (catalog + hạ tầng chạy trùng compose) → **thêm 7 service còn lại không đủ RAM khi compose còn chạy** → K8S-9 phải dừng compose.
   Compose chưa stop gì: bản k8s chưa nhận traffic thật.
+- 2026-11-29: **K8S-5 OTel** (chart `deploy/k8s/charts/otel-collector` #65, app pro-ticket-workload #16): collector `otelcol-k8s`
+  0.166.0 ở ns `infra`, `hostNetwork`, OTLP 4317/4318 + health chỉ nghe IP tailnet (không 0.0.0.0, tắt 8888) → `otlp_http`
+  `127.0.0.1:14318` = SigNoz ingester publish **loopback** (`compose.observability.yml`, người dùng cho phép deploy). Thêm: log pod
+  `/var/log/pods/{prod,infra}_*` (parse ECS, `service.name` = nhãn `app.kubernetes.io/name`), `kubelet_stats` (CPU/RAM pod).
+  Kiểm ClickHouse 5′: 900 span catalog có `k8s.pod.name`, 25 log `catalog-service`, 920 mẫu `k8s.pod.*`. Chart `spring-service`
+  không đổi (ExternalName `otel-collector` ở ns `prod`). Dashboard CPU/RAM theo pod: làm ở K8S-9/10 (thay panel docker_stats).
