@@ -21,15 +21,6 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
 ## Đang mở
 - [ ] **K8S-1 · còn: thử reboot** (hỏi người dùng – prod tắt ~2′): k3s tự lên sau tailscaled (drop-in `10-wait-tailscale.conf`),
   compose `prod`/SigNoz/`sds` cũng lên. Phần cài đặt đã xong – xem "Đã xong".
-- [ ] **K8S-2 · còn: người dùng bấm SYNC app `catalog-service`** → pod `CreateContainerConfigError` (thiếu Secret
-  `catalog-service-env` – đúng dự kiến tới K8S-3/K8S-4). Chart + app đã xong – xem "Đã xong". Các service còn lại thêm values/app sau K8S-4.
-- [ ] **K8S-3 · Secret bằng External Secrets Operator**: cài ESO (Helm), `ClusterSecretStore` AWS (IAM user chỉ đọc `unbutu-server`,
-  key do admin tạo thẳng vào K8s Secret qua pipe – không in ra), `ExternalSecret` mỗi service đọc SSM `/unbutu/prod/<svc>/env-map`
-  + Secrets Manager → K8s Secret cùng key như `env/<svc>.env` hiện tại. `pro-ticket-workload` không đổi (chỉ thêm quyền nếu thiếu).
-  Thiếu key → ExternalSecret báo lỗi, pod không lên (giống `deploy.sh` dừng).
-- [ ] **K8S-4 · Hạ tầng stateful** (namespace `infra`): Postgres 17 (StatefulSet + PVC, tái dùng `postgres/init/01-create-service-databases.sh`
-  qua ConfigMap), Redis (`noeviction` như hiện tại), Redpanda (1 node, `--memory=1G`), kafka-ui (chỉ đọc). Service DNS giữ tên cũ
-  (`postgres`, `redis`, `redpanda`) qua `ExternalName`/cùng namespace để không đổi env của service.
 - [ ] **K8S-5 · Nối observability**: SigNoz vẫn ở compose `observability`. Pod gửi OTLP tới 1 **OTel Collector trong cluster**
   (`deploy/k8s/otel/`), collector này forward sang collector SigNoz mà không mở cổng ra LAN (bind `docker0`/`127.0.0.1` + hostNetwork,
   chọn khi làm). Kiểm: trace/log có `k8s.pod.name`, dashboard Service RED vẫn đủ panel.
@@ -71,8 +62,17 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
 - 2026-11-29: K8S-7 xong hẳn – người dùng đổi mật khẩu admin, bấm SYNC app `namespaces` (Synced/Healthy, 3 namespace có
   tracking-id của Argo); đã xoá `argocd-initial-admin-secret`. Bẫy: đổi mật khẩu → phiên cũ bị huỷ, bấm SYNC bị từ chối
   âm thầm (`Unauthenticated`) → đăng nhập lại rồi mới sync.
-
 - 2026-11-29: **K8S-2 chart `spring-service`** (`deploy/k8s/charts/`, #60): Deployment + Service theo digest (fail nếu thiếu),
   probe Actuator (startup ≤ 300 s), non-root/root fs chỉ đọc/drop ALL, env từ Secret `<svc>-env` + OTel. Workflow `k8s.yml`
   (helm lint --strict + kubeconform); `ci.yml` bỏ qua `deploy/k8s/**`. App `catalog-service` multi-source (chart repo này +
   `pro-ticket-workload/prod/k8s/values/catalog-service.yaml`, PR #12). Thứ tự merge: chart trước, app sau.
+- 2026-11-29: **K8S-3 External Secrets** (ESO 2.15.0 qua Argo, pro-ticket-workload #13/#14; chart #62): `ClusterSecretStore
+  aws-secretsmanager` (IAM user chỉ đọc `unbutu-server`, key ở Secret `external-secrets/aws-unbutu-server` – pipe từ `/root/.aws`
+  trên server) **Valid**. Thiết kế: Argo nạp thẳng `prod/services/<svc>/env.yaml` làm Helm values (nguồn duy nhất, cùng file
+  Terraform đọc) – `env:` → biến thường, `secrets:` → `ExternalSecret <svc>-env`. SSM env-map chỉ còn cho `deploy.sh` (bỏ ở K8S-10).
+- 2026-11-29: **K8S-4 hạ tầng stateful** (chart `deploy/k8s/charts/infra` #63, app `infra` pro-ticket-workload #15): Postgres 17 /
+  Redis 7.4 / Redpanda 25.2 = StatefulSet + PVC `local-path` ở ns `infra`, non-root, cùng tham số compose; ExternalName
+  `postgres`/`redis`/`redpanda` ở ns `prod`. Postgres khởi tạo **rỗng** (đủ 7 `*_db`). Kiểm: `catalog-service` trên k8s Ready,
+  `/api/catalog/ping` ok, Flyway 5 migration, topic `catalog.event.v1` trên Redpanda k8s. RAM available 6,7 → 4,1 GiB
+  (catalog + hạ tầng chạy trùng compose) → **thêm 7 service còn lại không đủ RAM khi compose còn chạy** → K8S-9 phải dừng compose.
+  Compose chưa stop gì: bản k8s chưa nhận traffic thật.
