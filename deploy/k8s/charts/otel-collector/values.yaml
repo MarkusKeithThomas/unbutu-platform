@@ -1,0 +1,15 @@
+# Collector "cầu nối" (K8S-5, ADR-0010): SigNoz vẫn chạy ở compose `observability` (ADR-0006).
+#   pod (OTel Java agent) → OTLP → collector này → otlphttp → 127.0.0.1:14318 (SigNoz ingester, publish loopback)
+#   /var/log/pods/<ns>_* (log pod) → filelog → cùng đường        kubelet :10250 → kubeletstats (CPU/RAM từng pod)
+# hostNetwork để tới được loopback của máy. Cổng nhận OTLP chỉ nghe trên IP node (= IP tailnet, như API k3s) – không 0.0.0.0.
+image: otel/opentelemetry-collector-k8s:0.166.0
+
+signozEndpoint: http://127.0.0.1:14318
+clientNamespace: prod          # Service ExternalName `otel-collector` ở đây → URL cũ http://otel-collector:4318
+logNamespaces: [prod, infra]   # đọc log pod của các namespace này
+environment: prod
+
+resources:
+  requests: { cpu: 20m, memory: 64Mi }
+  limits: { memory: 256Mi }
+memoryLimitMiB: 200
