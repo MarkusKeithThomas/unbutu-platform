@@ -1,0 +1,40 @@
+# Mặc định cho mọi service Spring Boot. Giá trị prod của từng service: pro-ticket-workload/prod/k8s/values/<svc>.yaml
+# (Argo CD multi-source). Secret KHÔNG nằm ở đây – envFrom Secret `<svc>-env` do External Secrets sinh từ AWS (K8S-3).
+
+# Tên service = tên Deployment/Service = DNS nội bộ (http://<name>:8080). Mặc định = release name.
+nameOverride: ""
+
+image:
+  repository: ""          # vd. ghcr.io/markuskeiththomas/catalog-service
+  digest: ""              # BẮT BUỘC: sha256:... – deploy theo digest, không theo tag (ARCHITECTURE §6.2)
+
+appVersion: unknown       # 7 ký tự SHA – /actuator/info, log ECS, OTel service.version
+
+replicas: 1
+
+# Cùng cỡ với mem_limit 512m của compose: JVM lấy 75% (MaxRAMPercentage trong image) ≈ 384 MB heap.
+resources:
+  requests: { cpu: 100m, memory: 384Mi }
+  limits: { memory: 512Mi }   # không đặt CPU limit: throttling làm JVM khởi động rất chậm trên 4 luồng
+
+# Biến môi trường thường (không bí mật) thêm vào ngoài env-map. Map tên → giá trị.
+env: {}
+
+# Secret chứa env-map của service (ESO tạo). Rỗng → "<name>-env".
+envFromSecret: ""
+
+# OpenTelemetry Java agent (có sẵn trong image) → OTLP tới collector trong cluster (K8S-5).
+otel:
+  enabled: true
+  endpoint: http://otel-collector:4318
+  environment: prod
+
+# Probe dùng Actuator. Khởi động chậm khi nhiều JVM lên cùng lúc (postmortem 2026-11-22) → startupProbe cho tới 300 s.
+probes:
+  startup:   { path: /actuator/health/liveness,  periodSeconds: 10, failureThreshold: 30 }
+  liveness:  { path: /actuator/health/liveness,  periodSeconds: 10, failureThreshold: 3, timeoutSeconds: 3 }
+  readiness: { path: /actuator/health/readiness, periodSeconds: 5,  failureThreshold: 3, timeoutSeconds: 3 }
+
+# Chờ endpoint bị gỡ khỏi Service trước khi Spring tắt (graceful shutdown) – không rơi request khi rolling update.
+preStopSleepSeconds: 5
+terminationGracePeriodSeconds: 40

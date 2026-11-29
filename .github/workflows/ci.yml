@@ -15,7 +15,7 @@ on:
       - 'deploy/signoz/**'
       - 'deploy/compose.observability.yml'
       - 'deploy/compose.local.yml'
-      - 'deploy/k8s/k3s/**'   # cấu hình k3s trên server – admin cài tay
+      - 'deploy/k8s/**'       # k3s config (admin cài tay) + Helm chart – kiểm ở k8s.yml, không build image
   push:
     branches: [main]
     paths-ignore: *paths-ignore

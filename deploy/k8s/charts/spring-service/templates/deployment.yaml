@@ -1,0 +1,81 @@
+{{- $name := include "svc.name" . -}}
+{{- if not .Values.image.repository }}{{ fail "image.repository bắt buộc" }}{{ end -}}
+{{- if not (regexMatch "^sha256:[0-9a-f]{64}$" .Values.image.digest) }}{{ fail "image.digest phải là sha256:<64 hex> (deploy theo digest)" }}{{ end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "svc.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }   # bản mới Ready rồi mới tắt bản cũ
+  selector:
+    matchLabels: {{- include "svc.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "svc.labels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false   # service không gọi Kubernetes API
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001                    # user `app` trong image (service.Dockerfile)
+        runAsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: app
+          image: "{{ .Values.image.repository }}@{{ .Values.image.digest }}"
+          ports:
+            - { name: http, containerPort: 8080 }
+          envFrom:
+            - secretRef:
+                name: {{ default (printf "%s-env" $name) .Values.envFromSecret }}
+          env:
+            - { name: APP_VERSION, value: {{ .Values.appVersion | quote }} }
+            - { name: LOGGING_STRUCTURED_FORMAT_CONSOLE, value: ecs }
+            - { name: LOGGING_STRUCTURED_ECS_SERVICE_VERSION, value: {{ .Values.appVersion | quote }} }
+            - { name: LOGGING_STRUCTURED_ECS_SERVICE_ENVIRONMENT, value: {{ .Values.otel.environment | quote }} }
+            {{- if .Values.otel.enabled }}
+            - { name: JDK_JAVA_OPTIONS, value: "-javaagent:/opt/otel/opentelemetry-javaagent.jar" }
+            - { name: OTEL_SERVICE_NAME, value: {{ $name | quote }} }
+            - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: {{ .Values.otel.endpoint | quote }} }
+            - { name: OTEL_LOGS_EXPORTER, value: none }
+            - { name: OTEL_METRIC_EXPORT_INTERVAL, value: "30000" }
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: "deployment.environment.name={{ .Values.otel.environment }},service.version={{ .Values.appVersion }},k8s.pod.name=$(POD_NAME),k8s.namespace.name={{ .Release.Namespace }}"
+            {{- end }}
+            {{- range $k, $v := .Values.env }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }   # Tomcat/JVM cần chỗ ghi tạm (root fs chỉ đọc)
+          startupProbe:
+            httpGet: { path: {{ .Values.probes.startup.path }}, port: http }
+            periodSeconds: {{ .Values.probes.startup.periodSeconds }}
+            failureThreshold: {{ .Values.probes.startup.failureThreshold }}
+          livenessProbe:
+            httpGet: { path: {{ .Values.probes.liveness.path }}, port: http }
+            periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+            failureThreshold: {{ .Values.probes.liveness.failureThreshold }}
+            timeoutSeconds: {{ .Values.probes.liveness.timeoutSeconds }}
+          readinessProbe:
+            httpGet: { path: {{ .Values.probes.readiness.path }}, port: http }
+            periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+            failureThreshold: {{ .Values.probes.readiness.failureThreshold }}
+            timeoutSeconds: {{ .Values.probes.readiness.timeoutSeconds }}
+          lifecycle:
+            preStop:
+              sleep: { seconds: {{ .Values.preStopSleepSeconds }} }
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 256Mi }

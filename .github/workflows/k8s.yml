@@ -1,0 +1,39 @@
+# Kiểm Helm chart / manifest k8s (deploy/k8s/**) – ADR-0010. Tách khỏi ci.yml: sửa chart không build image,
+# không sinh Release/Deploy. Argo CD đọc chart từ main → chart phải qua được bước này trước khi merge.
+name: K8s manifests
+
+on:
+  pull_request:
+    paths: ['deploy/k8s/**', '.github/workflows/k8s.yml']
+  push:
+    branches: [main]
+    paths: ['deploy/k8s/**', '.github/workflows/k8s.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: k8s-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  charts:
+    name: Helm lint + kubeconform
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Helm lint + render + kubeconform
+        run: |
+          set -euo pipefail
+          helm version --short
+          for chart in deploy/k8s/charts/*/; do
+            echo "::group::$chart"
+            vals=()
+            for f in "$chart"ci/*.yaml; do [ -f "$f" ] && vals+=(-f "$f"); done
+            helm lint --strict "$chart" "${vals[@]}"
+            helm template ci "$chart" -n prod "${vals[@]}" \
+              | docker run -i --rm ghcr.io/yannh/kubeconform:v0.7.0 -strict -summary -
+            echo "::endgroup::"
+          done
