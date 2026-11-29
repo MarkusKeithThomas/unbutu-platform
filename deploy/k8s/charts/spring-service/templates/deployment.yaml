@@ -26,8 +26,8 @@ spec:
       terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       securityContext:
         runAsNonRoot: true
-        runAsUser: 10001                    # user `app` trong image (service.Dockerfile)
-        runAsGroup: 10001
+        runAsUser: {{ .Values.podSecurity.runAsUser }}    # mặc định 10001 = user `app` của image Java
+        runAsGroup: {{ .Values.podSecurity.runAsGroup }}
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: app

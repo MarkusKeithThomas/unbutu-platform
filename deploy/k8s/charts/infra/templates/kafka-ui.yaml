@@ -1,0 +1,60 @@
+{{- if .Values.kafkaUi.enabled }}
+# kafka-ui CHỈ ĐỌC (ADR-0008) – không đăng nhập → chỉ an toàn vì chỉ mở 127.0.0.1 + tailscale serve :9443 (tailnet).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka-ui
+  labels: {{- include "infra.labels" . | nindent 4 }}
+    app.kubernetes.io/name: kafka-ui
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 0, maxUnavailable: 1 }   # hostPort: bản cũ nhả cổng trước
+  selector:
+    matchLabels: { app.kubernetes.io/name: kafka-ui }
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kafka-ui
+        app.kubernetes.io/part-of: unbutu-platform
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100                       # user kafkaui trong image
+        runAsGroup: 101
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: kafka-ui
+          image: {{ .Values.kafkaUi.image }}
+          env:
+            - { name: KAFKA_CLUSTERS_0_NAME, value: prod }
+            - { name: KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS, value: "redpanda:9092" }
+            - { name: KAFKA_CLUSTERS_0_READONLY, value: "true" }
+            - { name: DYNAMIC_CONFIG_ENABLED, value: "false" }
+            - { name: AUTH_TYPE, value: DISABLED }
+            - { name: JAVA_OPTS, value: "-XX:MaxRAMPercentage=70" }
+          ports:
+            - name: http
+              containerPort: 8080
+              hostIP: 127.0.0.1
+              hostPort: {{ .Values.kafkaUi.hostPort }}
+          resources: {{- toYaml .Values.kafkaUi.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+          startupProbe:
+            httpGet: { path: /actuator/health, port: http }
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: { path: /actuator/health, port: http }
+            periodSeconds: 10
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 128Mi }
+{{- end }}
