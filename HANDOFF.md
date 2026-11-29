@@ -4,10 +4,11 @@
 > Chi tiết task: `docs/tasks/<mảng>.md` (chỉ đọc mục "Đang mở"). Cập nhật: 2026-11-29.
 
 ## Làm tiếp – Chuyển prod sang k3s + Argo CD (`docs/tasks/kubernetes.md`, ADR-0010 đề xuất)
-1. Người dùng chốt 2 quyết định trong task file: **repo GitOps** (đề xuất `pro-ticket-workload/prod/k8s/`) và **stateful vào k8s** (đề xuất có).
-2. **K8S-1**: hỏi người dùng trước khi cài k3s trên `unbutu` (`--disable traefik,servicelb`, API chỉ IP tailnet) → kiểm Docker/`sds`/SigNoz
-   không ảnh hưởng, không cổng mới trên `0.0.0.0`.
-3. Sau đó K8S-2 (Helm chart chung), K8S-3 (ESO). Server đo 2026-11-29: 4 luồng CPU, RAM available 6,7/11 GiB.
+k3s đã cài và chạy (K8S-1, `deploy/k8s/k3s/`); kubeconfig Mac: `export KUBECONFIG=~/.kube/unbutu.yaml`.
+Đã chốt: repo GitOps = `pro-ticket-workload/prod/k8s/`; Postgres/Redis/Redpanda vào k8s.
+1. Hỏi người dùng giờ thử **reboot** server (prod tắt ~2′) để kiểm k3s tự lên.
+2. **K8S-2**: Helm chart chung `spring-service` (`deploy/k8s/charts/`) – cần cài `helm` trên Mac (hỏi trước; `brew install helm`).
+3. Sau: K8S-3 (ESO), K8S-4 (stateful).
 
 ## Song song – Load test (`docs/tasks/loadtest.md`, runbook `docs/runbooks/loadtest.md`)
 1. **Rollout LT-B + LT-C** (#45 loadtest-service, #47 mua vé end-to-end – đã merge; secret + `loadtest_db` + env-map

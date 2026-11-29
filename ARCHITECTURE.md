@@ -47,12 +47,13 @@ unbutu: tailscaled giải mã TLS → proxy http://127.0.0.1:8080
 
 ### 2.2 Đã cấu hình trên server
 - **Docker** 29.9.3 + **Compose** v5.7.1, tự khởi động; user đã ở nhóm `docker`.
+- **k3s** `v1.37.2+k3s1` 1 node (K8S-1, ADR-0010, 2026-11-29) – chạy song song Docker (containerd riêng). API + kubelet chỉ trên IP tailnet, tắt Traefik/servicelb, flannel `host-gw`, `secrets-encryption`; chờ tailscaled có IP mới start. Cấu hình + cách cài: `deploy/k8s/k3s/`. Namespace: `prod`, `infra`, `argocd`, `external-secrets`. Kubeconfig Mac: `~/.kube/unbutu.yaml`.
 - **Tailscale** 1.104.7, tài khoản tailnet của chủ repo.
   - Tailscale IP: `100.67.135.86` · MagicDNS: `unbutu.tail3c11f4.ts.net`
   - **Funnel bật**: `https://unbutu.tail3c11f4.ts.net` (443) → `http://127.0.0.1:8080` (cấu hình lưu trong tailscaled, tồn tại qua reboot).
   - **Key expiry: đã tắt** (node key không hết hạn).
   - **Tailscale SSH: KHÔNG bật** (chế độ "check" mặc định bắt xác thực trình duyệt → phá CI/automation). Dùng OpenSSH + key.
-- **Firewall ufw**: default deny incoming. Cho phép: mọi thứ trên `tailscale0`; `22/tcp` từ `192.168.1.0/24` (dự phòng LAN); `41641/udp` (Tailscale direct); `5353/udp` từ LAN (mDNS cho `unbutu.local`).
+- **Firewall ufw**: default deny incoming. Cho phép: mọi thứ trên `tailscale0`; `22/tcp` từ `192.168.1.0/24` (dự phòng LAN); `41641/udp` (Tailscale direct); `5353/udp` từ LAN (mDNS cho `unbutu.local`); từ `10.42.0.0/16` + `10.43.0.0/16` (pod/service k3s – chỉ tồn tại trong máy, 2026-11-29).
 - **Không sleep**: lid switch = ignore (logind.conf.d/server.conf), sleep/suspend/hibernate targets bị `mask`, wifi power save off.
 - **Tự boot sau mất điện**: `GRUB_RECORDFAIL_TIMEOUT=5`. BIOS "Power On When AC Detected" – **cần người dùng bật tay (F10)**, chưa xác nhận.
 - **unattended-upgrades** bật (cập nhật bảo mật tự động).
@@ -271,7 +272,7 @@ unbutu-platform/
 |---|---|---|
 | Mở/cập nhật PR | build, unit + integration test, build thử image (`ci.yml`, image bỏ đi) | – |
 | Merge `main` | `ci.yml` chạy lại trên main; CI xanh → `release.yml`: build image **một lần** → push `ghcr.io/<user>/<svc>:<sha>` → job deploy (environment `production`) **chờ duyệt** → deploy theo digest | **prod** |
-| PR/merge **chỉ** đụng `*.md`, `docs/**`, `deploy/signoz/**`, `deploy/compose.observability.yml`, `deploy/compose.local.yml` | `paths-ignore` trong `ci.yml` → không CI, không Release, không Deploy (không tốn build). Commit có lẫn file khác thì chạy đầy đủ | – |
+| PR/merge **chỉ** đụng `*.md`, `docs/**`, `deploy/signoz/**`, `deploy/compose.observability.yml`, `deploy/compose.local.yml`, `deploy/k8s/k3s/**` | `paths-ignore` trong `ci.yml` → không CI, không Release, không Deploy (không tốn build). Commit có lẫn file khác thì chạy đầy đủ | – |
 | Bấm Run lại / chọn SHA cũ | deploy lại image `:<sha>` đã có trên GHCR (rollback tay), không build lại | **prod**, cần duyệt |
 
 Chỉ 2 môi trường (ADR-0003): **local** (MacBook, `compose.local.yml` + IntelliJ) và **prod** (`unbutu`, qua CI/CD). Không có staging – laptop không đủ RAM.

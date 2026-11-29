@@ -1,0 +1,19 @@
+# K8S-1 (ADR-0010): k3s 1 node. Không cổng nào trên 0.0.0.0 – API/kubelet chỉ trên IP tailnet.
+write-kubeconfig-mode: "0600"
+node-ip: 100.67.135.86
+advertise-address: 100.67.135.86
+bind-address: 100.67.135.86
+tls-san:
+  - 100.67.135.86
+  - unbutu
+  - unbutu.tail3c11f4.ts.net
+disable:
+  - traefik     # đường vào = api-gateway hostPort 127.0.0.1 + Funnel
+  - servicelb   # klipper publish LoadBalancer ra 0.0.0.0 – cấm
+secrets-encryption: true
+kubelet-arg:
+  - address=100.67.135.86
+kube-proxy-arg:
+  - healthz-bind-address=127.0.0.1:10256
+  - metrics-bind-address=127.0.0.1:10249
+flannel-backend: host-gw   # 1 node: không cần VXLAN (udp 8472 trên 0.0.0.0)
