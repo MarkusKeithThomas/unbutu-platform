@@ -21,8 +21,8 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
 ## Đang mở
 - [ ] **K8S-1 · còn: thử reboot** (hỏi người dùng – prod tắt ~2′): k3s tự lên sau tailscaled (drop-in `10-wait-tailscale.conf`),
   compose `prod`/SigNoz/`sds` cũng lên. Phần cài đặt đã xong – xem "Đã xong".
-- [ ] **K8S-6 · Đường vào**: `api-gateway` dùng `hostPort` + `hostIP: 127.0.0.1` (lúc thử `:18080`, cutover `:8080`); Funnel không đổi.
-  Kiểm: `ss -ltnp` chỉ `127.0.0.1`, `curl --resolve` từ Internet tới `/api/catalog/ping` (sau cutover).
+- [ ] **K8S-6 · còn (làm ở K8S-9)**: đổi `hostPort.port` 18080 → 8080 trong `pro-ticket-workload/prod/k8s/values/api-gateway.yaml`
+  sau khi stop gateway compose; Funnel không đổi. Phần thử đã xong – xem "Đã xong".
 - [ ] **K8S-8 · CI/CD sang GitOps**: `release.yml` giữ nguyên (build 1 lần, push GHCR, `images.env` digest) + **thêm job deploy ngay trong release.yml** (thay `deploy.yml`, xoá ở K8S-10): sau **Approve**
   (environment `production`) → không SSH nữa, mà commit/PR cập nhật digest vào `values` prod ở repo GitOps (token hẹp: fine-grained PAT
   hoặc GitHub App chỉ repo đó) → Argo CD sync (bật auto-sync + self-heal khi đã tin). Rollback = `git revert` / Argo rollback.
@@ -79,3 +79,9 @@ Thứ tự làm (2026-11-29): K8S-1 → **K8S-7 (Argo CD)** → 2 → 3 → 4 �
   `/var/log/pods/{prod,infra}_*` (parse ECS, `service.name` = nhãn `app.kubernetes.io/name`), `kubelet_stats` (CPU/RAM pod).
   Kiểm ClickHouse 5′: 900 span catalog có `k8s.pod.name`, 25 log `catalog-service`, 920 mẫu `k8s.pod.*`. Chart `spring-service`
   không đổi (ExternalName `otel-collector` ở ns `prod`). Dashboard CPU/RAM theo pod: làm ở K8S-9/10 (thay panel docker_stats).
+- 2026-11-29: **K8S-6 đường vào – bản thử** (chart 0.3.0 #67, app pro-ticket-workload #17): chart `spring-service` có `hostPort`
+  **chỉ 127.0.0.1** (fail nếu IP khác), có hostPort → rolling update `maxSurge 0/maxUnavailable 1` (1 node, nhả cổng trước = downtime
+  ngắn mỗi deploy, như compose). hostPort = DNAT của CNI portmap (không có socket LISTEN – `ss` không thấy). `api-gateway` k8s trên
+  `127.0.0.1:18080`: `/api/catalog/**` 200 (gọi catalog k8s, DB rỗng), `/api/identity/ping` 500 (chưa có identity trên k8s – đúng);
+  IP tailnet/LAN đóng. Funnel vẫn → gateway compose `:8080` (200). RAM available 3,8 GiB.
+  Phương án khác nếu muốn deploy gateway không downtime: Funnel → ClusterIP cố định (như Argo UI) thay hostPort – hỏi ở K8S-9.
