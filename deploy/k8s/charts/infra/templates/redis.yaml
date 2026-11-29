@@ -23,7 +23,7 @@ spec:
     matchLabels: { app.kubernetes.io/name: redis }
   template:
     metadata:
-      labels: {{- include "infra.labels" . | nindent 8 }}
+      labels: {{- include "infra.podLabels" . | nindent 8 }}
         app.kubernetes.io/name: redis
     spec:
       automountServiceAccountToken: false

@@ -17,3 +17,9 @@ spec:
   type: ExternalName
   externalName: {{ .name }}.{{ .root.Release.Namespace }}.svc.cluster.local
 {{- end -}}
+
+{{/* Nhãn pod template: KHÔNG có helm.sh/chart – đổi version chart không được restart Postgres/Redis/Redpanda. */}}
+{{- define "infra.podLabels" -}}
+app.kubernetes.io/part-of: unbutu-platform
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- end -}}
