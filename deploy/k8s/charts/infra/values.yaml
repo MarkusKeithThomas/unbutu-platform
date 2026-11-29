@@ -35,3 +35,12 @@ redpanda:
   resources:
     requests: { cpu: 100m, memory: 512Mi }
     limits: { memory: 1280Mi }
+
+# UI xem Kafka/Redpanda, CHỈ ĐỌC (ADR-0008). hostPort chỉ loopback → `tailscale serve --https=9443` (tailnet, không Funnel).
+kafkaUi:
+  enabled: false
+  image: ghcr.io/kafbat/kafka-ui:v1.3.0
+  hostPort: 8091           # 127.0.0.1:<hostPort>
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 512Mi }

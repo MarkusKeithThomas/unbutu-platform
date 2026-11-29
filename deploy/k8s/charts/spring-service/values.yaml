@@ -12,6 +12,9 @@ appVersion: unknown       # 7 ký tự SHA – /actuator/info, log ECS, OTel ser
 
 replicas: 1
 
+# uid/gid chạy container (luôn non-root). Java: 10001 (user `app`). frontend (nginx-unprivileged): 101.
+podSecurity: { runAsUser: 10001, runAsGroup: 10001 }
+
 # Mở cổng trên máy (chỉ api-gateway: Tailscale Funnel → 127.0.0.1:<port>). hostIP BẮT BUỘC loopback – không publish ra
 # IP khác. Có hostPort → rolling update kiểu "tắt cũ rồi bật mới" (1 node: 2 pod không cùng giữ 1 cổng) = downtime ngắn.
 hostPort: {}
