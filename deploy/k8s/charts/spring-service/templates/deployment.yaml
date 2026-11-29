@@ -11,7 +11,11 @@ spec:
   revisionHistoryLimit: 3
   strategy:
     type: RollingUpdate
+    {{- if .Values.hostPort.port }}
+    rollingUpdate: { maxSurge: 0, maxUnavailable: 1 }   # hostPort: bản cũ phải nhả cổng trước (downtime ngắn)
+    {{- else }}
     rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }   # bản mới Ready rồi mới tắt bản cũ
+    {{- end }}
   selector:
     matchLabels: {{- include "svc.selectorLabels" . | nindent 6 }}
   template:
@@ -29,7 +33,13 @@ spec:
         - name: app
           image: "{{ .Values.image.repository }}@{{ .Values.image.digest }}"
           ports:
-            - { name: http, containerPort: 8080 }
+            - name: http
+              containerPort: 8080
+              {{- with .Values.hostPort }}{{ if .port }}
+              {{- if ne .ip "127.0.0.1" }}{{ fail "hostPort.ip phải là 127.0.0.1 (không publish ra IP khác)" }}{{ end }}
+              hostIP: {{ .ip }}
+              hostPort: {{ .port }}
+              {{- end }}{{ end }}
           {{- if .Values.secrets }}
           envFrom:
             - secretRef:
