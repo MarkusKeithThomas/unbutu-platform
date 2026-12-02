@@ -13,7 +13,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 @ExtendWith(OutputCaptureExtension.class)
 class AccessLogFilterTest {
 
-    private final AccessLogFilter filter = new AccessLogFilter();
+    private final AccessLogFilter filter = new AccessLogFilter(1000);
 
     @Test
     void logsRequestLine(CapturedOutput output) throws Exception {

@@ -226,9 +226,13 @@ Log vẫn ra stdout nên `docker logs` vẫn đọc được khi SigNoz chết. 
 3. Service A: tracing đọc `traceparent` → cùng `traceId`; filter đọc `X-Request-Id` vào **MDC** + baggage để tự đi tiếp.
 4. A gọi B bằng `RestClient` (inject) → header được propagate tự động.
 5. Mọi dòng log có `trace.id` + `requestId`. Response trả `X-Request-Id` cho client; lỗi JSON cũng chứa `requestId`.
-6. (Sau này có RabbitMQ/Kafka) propagate header vào message.
+6. Kafka: `Outbox` lưu `requestId` vào envelope, relay gửi header `X-Request-Id` → consumer đưa vào MDC. `traceId` **không** nối
+   qua outbox (relay gửi trong trace riêng) → tra chuỗi bất đồng bộ bằng `requestId`. Job định kỳ: `job-<uuid>`.
+7. Log không thuộc request nào (`NGHẼN`, khởi động, sự kiện k8s, Postgres/Redis) chỉ có `service.name` + timestamp.
 
 ### 5.3 Quy trình trace bug (vai trò dev)
+Hệ thống chậm/gãy mà chưa biết ở đâu: `docs/runbooks/bottleneck.md`.
+
 User báo lỗi + `requestId` (hiện trên màn hình lỗi FE) → SigNoz Logs → lọc `requestId = <id>` → lấy `trace.id` → mở trace waterfall (span nào chậm/lỗi) + log liên kết theo thời gian ở gateway → booking → inventory → tìm `log.level : ERROR` + stacktrace → xác định service/commit (`service.version` = git SHA của image).
 
 ---

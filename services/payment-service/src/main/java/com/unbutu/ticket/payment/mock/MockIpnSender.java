@@ -91,6 +91,7 @@ class MockIpnSender {
             }
             try {
                 JsonNode r = http.get().uri(URI.create(ipnUrl + "?" + query(txn, IpnPlan.Tamper.valueOf(d.tamper()))))
+                        .header("X-Request-Id", "ipn-" + d.txnRef())   // 1 lần chạy job gửi nhiều đơn → id riêng từng giao dịch
                         .retrieve().body(JsonNode.class);
                 String code = r == null ? "" : r.path("RspCode").asString();
                 if ("00".equals(code) || "02".equals(code)) {

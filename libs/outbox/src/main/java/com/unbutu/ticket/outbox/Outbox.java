@@ -4,6 +4,7 @@ import com.unbutu.ticket.events.EventEnvelope;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.UUID;
+import org.slf4j.MDC;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,7 +28,7 @@ public class Outbox {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void append(String topic, UUID key, String type, Object payload) {
-        var envelope = new EventEnvelope<>(UUID.randomUUID(), type, clock.instant(), payload);
+        var envelope = new EventEnvelope<>(UUID.randomUUID(), type, clock.instant(), payload, MDC.get("requestId"));
         jdbc.sql("""
                         insert into outbox (event_id, topic, msg_key, type, payload, occurred_at)
                         values (:eventId, :topic, :key, :type, cast(:payload as jsonb), :occurredAt)""")

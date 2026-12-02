@@ -1,7 +1,7 @@
 # HANDOFF – việc cần làm ngay
 
 > Chỉ ghi việc tiếp theo. Cuối mỗi phiên **viết đè** file này. Không chép task đã xong.
-> Chi tiết task: `docs/tasks/<mảng>.md` (chỉ đọc mục "Đang mở"). Cập nhật: 2026-11-29.
+> Chi tiết task: `docs/tasks/<mảng>.md` (chỉ đọc mục "Đang mở"). Cập nhật: 2026-12-02.
 
 ## Làm tiếp – k3s + Argo CD (`docs/tasks/kubernetes.md`, runbook `docs/runbooks/k8s.md`)
 Prod trên k3s; compose cũ đã xoá hẳn. Deploy: Approve → digest vào `pro-ticket-workload/prod/k8s/apps/<svc>.yaml` → Argo theo sync-wave.
@@ -9,10 +9,13 @@ Prod trên k3s; compose cũ đã xoá hẳn. Deploy: Approve → digest vào `pr
 2. Backup Postgres đã chạy (CronJob 02:00 → S3). Sáng 2026-11-30 kiểm Job 02:00 thành công (`kubectl -n infra get jobs`). Chưa có cảnh báo khi fail.
 3. Dashboard SigNoz → pod metrics. (Tailscale `tag:ci` + trust credential, SSM env-map: đã xoá 2026-11-29.)
 
+## Làm ngay – log chỉ chỗ gãy + gỡ nghẽn (`docs/runbooks/bottleneck.md`)
+1. PR `feat/failure-logs`: merge → Argo tự áp otel-collector (sự kiện k8s → SigNoz); log của service cần người dùng **Approve deploy**.
+   Sau deploy kiểm SigNoz: `body CONTAINS 'NGHẼN'`, `log.logger = 'k8s.event'`, `requestId = 'ipn-…'` ra đủ payment → booking → inventory → notification.
+2. **LT-F** (`docs/tasks/loadtest.md`): catalog sắp OOM (505/512 MB) → tăng RAM trước, rồi đo lại `browse` 100,200,300,400,500.
+
 ## Song song – Load test (`docs/tasks/loadtest.md`, runbook `docs/runbooks/loadtest.md`)
-1. **Rollout LT-B + LT-C** (#45 loadtest-service, #47 mua vé end-to-end – đã merge; secret + `loadtest_db` + env-map
-   pro-ticket-workload #8/#9 đã xong 2026-11-22): người dùng **Approve bản Deploy mới nhất** (chứa #47) → kiểm tra
-   `https://unbutu.tail3c11f4.ts.net/admin/loadtest`: `browse` 50,100 rồi `purchase` 2,5 (sự kiện ẩn tự tạo, xong lượt PAUSED).
+1. Nút bấm `/admin/loadtest` đã chạy trên prod (browse + purchase).
 2. **LT-A**: dò điểm gãy `browse` + `purchase` → `docs/loadtest/baseline.md`. Trần giả: IPN giả lập tuần tự ≤ 50/s.
 3. Sau: sửa trần IPN giả lập; flash-sale kho nhỏ kiểm oversell; LT-E k6 → SigNoz + dashboard "Load test".
    Giao diện `/admin/loadtest` + công tắc "Ẩn khỏi khách" mới kiểm bằng tsc – người dùng xem trên trình duyệt.

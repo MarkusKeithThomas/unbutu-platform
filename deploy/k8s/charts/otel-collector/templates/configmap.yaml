@@ -62,7 +62,23 @@ data:
         insecure_skip_verify: true   # cert kubelet tự ký của k3s; chỉ gọi trên chính node
         metric_groups: [node, pod, container]
 
+      # Sự kiện Kubernetes (probe fail, Killing, BackOff, không lên lịch được…) → log. Service chết thì không tự ghi được lý do.
+      k8s_events:
+        auth_type: serviceAccount
+        namespaces: [{{ join ", " .Values.logNamespaces }}]
+
     processors:
+      # service.name của sự kiện = tên pod bỏ hậu tố (catalog-service-6c94bfbccc-ljgvv → catalog-service, postgres-0 → postgres).
+      transform/k8s_events:
+        error_mode: ignore
+        log_statements:
+          - context: log
+            statements:
+              - set(resource.attributes["service.name"], resource.attributes["k8s.object.name"])
+              - replace_pattern(resource.attributes["service.name"], "-[a-z0-9]{6,10}-[a-z0-9]{5}$", "") where resource.attributes["k8s.object.kind"] == "Pod"
+              - replace_pattern(resource.attributes["service.name"], "-[0-9]+$", "") where resource.attributes["k8s.object.kind"] == "Pod"
+              - set(log.attributes["log.logger"], "k8s.event")
+              - set(log.body, Concat(["K8S", log.attributes["k8s.event.reason"], log.body], " "))
       memory_limiter:
         check_interval: 1s
         limit_mib: {{ .Values.memoryLimitMiB }}
@@ -115,4 +131,8 @@ data:
         logs:
           receivers: [file_log/pods]
           processors: [memory_limiter, k8s_attributes, resource/common, batch]
+          exporters: [otlp_http/signoz]
+        logs/k8s_events:
+          receivers: [k8s_events]
+          processors: [memory_limiter, transform/k8s_events, resource/common, batch]
           exporters: [otlp_http/signoz]
