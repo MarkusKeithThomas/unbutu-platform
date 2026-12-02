@@ -32,9 +32,7 @@ logger:
 macros:
   replica: "00"
   shard: "00"
-metric_log:
-  flush_interval_milliseconds: 30000
-  ttl: event_date + INTERVAL 1 DAY DELETE
+# Cố ý KHÔNG khai báo metric_log: bảng quá nhiều cột, merge vượt giới hạn RAM (lỗi 241) rồi thử lại liên tục, đốt 1–2 core.
 part_log:
   ttl: event_date + INTERVAL 1 DAY DELETE
 path: /var/lib/clickhouse/
