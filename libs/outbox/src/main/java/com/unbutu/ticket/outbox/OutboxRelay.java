@@ -1,5 +1,6 @@
 package com.unbutu.ticket.outbox;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -8,6 +9,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -56,7 +58,7 @@ public class OutboxRelay {
     private Instant nextAttempt = Instant.EPOCH;
     private Duration backoff = Duration.ofSeconds(1);
 
-    private record Row(long id, String topic, String key, String payload) {
+    private record Row(long id, String topic, String key, String payload, String requestId) {
     }
 
     @Scheduled(fixedDelayString = "${outbox.poll-interval:500ms}")
@@ -71,10 +73,12 @@ public class OutboxRelay {
             return;
         }
         List<Row> rows = jdbc.sql("""
-                        select id, topic, msg_key, payload::text as payload from outbox
+                        select id, topic, msg_key, payload::text as payload,
+                               payload ->> 'requestId' as request_id from outbox
                         where published_at is null order by id limit :batch""")
                 .param("batch", BATCH)
-                .query((rs, i) -> new Row(rs.getLong("id"), rs.getString("topic"), rs.getString("msg_key"), rs.getString("payload")))
+                .query((rs, i) -> new Row(rs.getLong("id"), rs.getString("topic"), rs.getString("msg_key"),
+                        rs.getString("payload"), rs.getString("request_id")))
                 .list();
         if (rows.isEmpty()) {
             return;
@@ -87,7 +91,11 @@ public class OutboxRelay {
             }
             List<CompletableFuture<SendResult<String, String>>> sent = new ArrayList<>(rows.size());
             for (Row r : rows) {
-                sent.add(kafka.send(r.topic(), r.key(), r.payload()));
+                var record = new ProducerRecord<>(r.topic(), r.key(), r.payload());
+                if (r.requestId() != null) {   // consumer đưa vào MDC (platform-starter KafkaLogInterceptor)
+                    record.headers().add("X-Request-Id", r.requestId().getBytes(StandardCharsets.UTF_8));
+                }
+                sent.add(kafka.send(record));
             }
             CompletableFuture.allOf(sent.toArray(CompletableFuture[]::new)).get(15, TimeUnit.SECONDS);
         } catch (Exception e) {
@@ -100,6 +108,9 @@ public class OutboxRelay {
                 .param("ids", rows.stream().map(Row::id).toList())
                 .update();
         backoff = Duration.ofSeconds(1);
+        if (rows.size() == BATCH) {
+            log.warn("OUTBOX DỒN: lô đầy {} event – ghi nhanh hơn gửi, event tới consumer trễ", BATCH);
+        }
         log.info("Outbox: đã gửi {} event (id {}..{})", rows.size(), rows.getFirst().id(), rows.getLast().id());
     }
 

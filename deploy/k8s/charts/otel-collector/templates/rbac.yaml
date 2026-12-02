@@ -12,6 +12,9 @@ rules:
   - apiGroups: [""]
     resources: [pods, namespaces, nodes]
     verbs: [get, list, watch]
+  - apiGroups: ["", events.k8s.io]
+    resources: [events]               # k8s_events: probe fail, Killing, BackOff…
+    verbs: [get, list, watch]
   - apiGroups: [""]
     resources: [nodes/stats]
     verbs: [get]

@@ -71,4 +71,4 @@ Xong lượt: tắt cờ + hạng vé → PAUSED. Đơn/giao dịch/vé test **�
 - Dashboard: container publish `127.0.0.1:5665` trên server **chỉ trong lúc chạy** (`--rm`), Mac xem qua `ssh -L` – không qua Funnel/tailscale serve.
 - Mỗi lúc 1 lượt: container tên cố định `k6-loadtest` (chạy lượt thứ 2 → lỗi "name already in use").
 - Đang test mà prod chậm/lỗi với người dùng thật → **Ctrl+C**; còn kẹt: `ssh unbutu 'docker rm -f k6-loadtest'`.
-- Tìm nguyên nhân khi FAIL: SigNoz dashboard **unbutu – Service RED + JVM** (p99 theo service, pool DB, GC) + **Container** (CPU/RAM).
+- Tìm nguyên nhân khi FAIL: **`docs/runbooks/bottleneck.md`**; SigNoz dashboard **unbutu – Service RED + JVM** (p99 theo service, pool DB, GC) + **Container** (CPU/RAM).

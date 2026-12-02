@@ -8,6 +8,9 @@ k6 chạy trên unbutu (`--cpus 1`) gọi thẳng api-gateway trong mạng Docke
 Nút bấm trên web (`loadtest-service`) để sau, dùng lại kịch bản k6.
 
 ## Đang mở
+- [ ] **LT-F · Gỡ nghẽn `browse`** (phân tích 2026-12-02 các lượt 29/11: trần ~350–400 rps, CPU máy 3,6/4 core, chờ ở gateway; DB/Redis rảnh):
+  đo lại mốc sạch (ClickHouse đã sửa, JVM đã nóng) → catalog + gateway lên 768 MB (catalog **OOMKilled** 29/11 16:09 UTC, đang 505/512 MB),
+  nới liveness gateway (bị giết ở bậc 800) → trace sampling 5–10% → k6 chạy từ Mac. Cách tìm nghẽn: `docs/runbooks/bottleneck.md`.
 - [ ] **LT-A · Chạy thật trên prod, tìm điểm gãy** của `browse` (người dùng): vd. `make loadtest STEPS=100,200,400,800`
   rồi dò kỹ quanh bậc FAIL. Ghi `docs/loadtest/baseline.md`: X rps, p95/p99, nghẽn ở đâu (SigNoz RED + Container).
   Ghi nhận: service đang chạy **Serial GC** vì `mem_limit 512m` (< 1792 MB → JVM chọn Serial), heap tối đa 384 MB – ứng viên nghẽn.
