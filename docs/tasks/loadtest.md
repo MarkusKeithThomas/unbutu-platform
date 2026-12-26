@@ -4,12 +4,11 @@ Mục tiêu: chạy load test theo **bậc rps** (vd. 50 → 100 → 200 → 400
 (p95 < 300 ms, lỗi < 1%, bỏ lượt < 5%). Gắn với ARCHITECTURE §8 S6. Cách chạy: `docs/runbooks/loadtest.md`.
 
 **Đã chốt 2026-11-22:** bản 1 = **k6 + web dashboard có sẵn của k6** (không service mới): chạy bằng `make loadtest STEPS=…`,
-k6 chạy trên unbutu (`--cpus 1`) gọi thẳng api-gateway trong mạng Docker, xem dashboard qua `ssh -L` (localhost:5665).
+từ 2026-12-26 (CAP-3) k6 chạy trên Mac, gọi prod qua tailnet; dashboard localhost:5665.
 Nút bấm trên web (`loadtest-service`) để sau, dùng lại kịch bản k6.
 
 ## Đang mở
 > 2026-12-26: việc tăng năng lực theo thứ tự ở **`docs/tasks/capacity.md`** (LT-F → CAP-0/2/3/4, LT-A → CAP-0, trần IPN của LT-B → CAP-7).
-> `make loadtest` với `TARGET=prod` đang hỏng (mạng `prod_default` đã xoá khi bỏ compose) → dùng nút bấm web cho tới CAP-3.
 - [ ] **LT-F · Gỡ nghẽn `browse`** (phân tích 2026-12-02 các lượt 29/11: trần ~350–400 rps, CPU máy 3,6/4 core, chờ ở gateway; DB/Redis rảnh):
   đo lại mốc sạch (ClickHouse đã sửa, JVM đã nóng) → catalog + gateway lên 768 MB (catalog **OOMKilled** 29/11 16:09 UTC, đang 505/512 MB),
   nới liveness gateway (bị giết ở bậc 800) → trace sampling 5–10% → k6 chạy từ Mac. Cách tìm nghẽn: `docs/runbooks/bottleneck.md`.
