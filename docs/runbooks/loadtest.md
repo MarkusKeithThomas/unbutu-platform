@@ -25,7 +25,7 @@ Giới hạn: p99 không có trong số liệu trực tiếp (REST API của k6 
 
 ## Chạy bằng lệnh (`make loadtest`)
 ```bash
-make loadtest                                        # prod, kịch bản browse, bậc 50,100,200 rps, mỗi bậc 30s
+make loadtest                                        # prod qua tailnet, k6 trên Mac, browse, bậc 50,100,200 rps, mỗi bậc 30s
 make loadtest STEPS=100,200,400,800 STEP_TIME=30s    # tự chọn bậc
 make loadtest STEPS=200,250,300,350                  # dò kỹ quanh điểm gãy
 make loadtest TARGET=local STEPS=20,50               # stack local (make up trước)
@@ -65,10 +65,12 @@ Xong lượt: tắt cờ + hạng vé → PAUSED. Đơn/giao dịch/vé test **�
 ~50 lượt mua/giây cho tới khi sửa (VNPay thật gửi song song).
 
 ## Cách chạy trên prod & giới hạn của phép đo
-- k6 chạy **trên chính server** trong mạng `prod_default`, gọi thẳng `http://api-gateway:8080` → đo năng lực hệ thống,
-  không đo Internet/Funnel/CDN của người dùng thật.
-- k6 bị giới hạn `--cpus 1 --memory 1g` nhưng vẫn **tranh CPU** với service bị đo (máy 4 core) → con số là cận dưới.
-- Dashboard: container publish `127.0.0.1:5665` trên server **chỉ trong lúc chạy** (`--rm`), Mac xem qua `ssh -L` – không qua Funnel/tailscale serve.
+- `make loadtest`: k6 chạy **trên Mac**, gọi `https://unbutu.tail3c11f4.ts.net` qua tailnet (kết nối thẳng tới server, không qua relay Funnel).
+  Có tính cả chi phí giải mã TLS của `tailscaled` và mạng nhà. Script dừng nếu tên miền không ra IP tailnet.
+- Nút bấm web: k6 chạy **trên server** trong pod `loadtest-service`, gọi thẳng `http://api-gateway:8080`. Kịch bản `purchase` chỉ chạy được cách này.
+- Hai cách cho số khác nhau → chỉ so các lượt chạy **cùng một cách**.
+- Nút bấm web: pod bị giới hạn 1 CPU nhưng vẫn **tranh CPU** với service bị đo (máy 4 luồng) → con số là cận dưới.
+- Dashboard của `make loadtest`: `127.0.0.1:5665` trên Mac, chỉ trong lúc chạy.
 - Mỗi lúc 1 lượt: container tên cố định `k6-loadtest` (chạy lượt thứ 2 → lỗi "name already in use").
-- Đang test mà prod chậm/lỗi với người dùng thật → **Ctrl+C**; còn kẹt: `ssh unbutu 'docker rm -f k6-loadtest'`.
+- Đang test mà prod chậm/lỗi với người dùng thật → **Ctrl+C**; còn kẹt: `docker rm -f k6-loadtest` (trên Mac).
 - Tìm nguyên nhân khi FAIL: **`docs/runbooks/bottleneck.md`**; SigNoz dashboard **unbutu – Service RED + JVM** (p99 theo service, pool DB, GC) + **Container** (CPU/RAM).

@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Chạy load test k6 theo bậc + web dashboard trực tiếp (gọi qua `make loadtest …`, xem docs/runbooks/loadtest.md).
 #
-#   TARGET=prod  (mặc định) k6 chạy TRÊN SERVER trong mạng prod_default, gọi thẳng http://api-gateway:8080.
-#                Dashboard: container publish 127.0.0.1:5665 trên server (chỉ trong lúc chạy) + ssh -L → Mac localhost:5665.
-#   TARGET=local k6 chạy trên Mac, gọi stack local http://host.docker.internal:8080 (make up).
+# k6 luôn chạy trên MÁY NÀY (Docker), không chạy trên server → không tranh CPU với hệ thống bị đo (CAP-3).
+#   TARGET=prod  (mặc định) gọi https://unbutu.tail3c11f4.ts.net qua TAILNET (thẳng tới server, không qua relay Funnel).
+#                Đường đi: Mac → tailscaled trên server (giải mã TLS) → api-gateway. Máy này phải bật Tailscale.
+#   TARGET=local gọi stack local http://host.docker.internal:8080 (make up).
+# Dashboard: http://localhost:5665, chỉ mở trên 127.0.0.1 trong lúc chạy.
 #
 # Ctrl+C = dừng test (k6 vẫn in bảng kết quả + lưu báo cáo). Mỗi lúc chỉ 1 lượt (container tên cố định k6-loadtest).
 # Kết quả: loadtest/reports/<scenario>-<thời gian>.{html,json} (báo cáo HTML của dashboard + bảng bậc dạng JSON).
@@ -11,6 +13,7 @@ set -euo pipefail
 
 readonly K6_IMAGE=grafana/k6:1.8.2
 readonly PORT=5665
+readonly PROD_HOST=unbutu.tail3c11f4.ts.net
 cd "$(dirname "$0")/.."
 
 SCENARIO=${SCENARIO:-browse}
@@ -19,7 +22,7 @@ NAME="$SCENARIO-$(date +%Y%m%d-%H%M%S)"
 
 die() { echo "LỖI: $*" >&2; exit 1; }
 
-# Kiểm tra đầu vào (giá trị được ghép vào lệnh chạy trên server → chỉ nhận định dạng an toàn).
+# Kiểm tra đầu vào.
 [[ $SCENARIO =~ ^[a-z0-9-]+$ && -f loadtest/k6/$SCENARIO.js ]] || die "không có kịch bản loadtest/k6/$SCENARIO.js"
 [[ -z ${STEPS:-} || $STEPS =~ ^[0-9]+(,[0-9]+)*$ ]] || die "STEPS dạng 50,100,200"
 [[ -z ${STEP_TIME:-} || $STEP_TIME =~ ^[0-9]+[sm]$ ]] || die "STEP_TIME dạng 30s hoặc 2m"
@@ -39,25 +42,25 @@ mkdir -p loadtest/reports
 echo ">> Kịch bản $SCENARIO · STEPS=${STEPS:-50,100,200} · STEP_TIME=${STEP_TIME:-30s} · TARGET=$TARGET"
 echo ">> Dashboard trực tiếp: http://localhost:$PORT  (mở khi thấy dòng 'web dashboard'; Ctrl+C để dừng test)"
 
+net=()
 case $TARGET in
-local)
-    docker run --rm -it --name k6-loadtest -p "127.0.0.1:$PORT:$PORT" \
-        -v "$PWD/loadtest/k6:/scripts:ro" -v "$PWD/loadtest/reports:/out" --user "$(id -u):$(id -g)" \
-        "${envs[@]}" -e BASE_URL=http://host.docker.internal:8080 \
-        "$K6_IMAGE" run "/scripts/$SCENARIO.js" || true
-    ;;
+local) base=http://host.docker.internal:8080 ;;
 prod)
-    # Chép kịch bản đang có trên máy (kể cả chưa commit) lên ~/loadtest của user ssh. COPYFILE_DISABLE: không kèm file ._* của macOS.
-    COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -C loadtest -cf - k6 \
-        | ssh -o BatchMode=yes unbutu 'rm -rf ~/loadtest/k6 && mkdir -p ~/loadtest/out && tar -xf - -C ~/loadtest'
-    # --cpus 1: k6 chạy cùng máy với hệ thống bị đo → giới hạn để không tranh hết CPU (ghi rõ khi đọc kết quả).
-    remote="docker run --rm -it --name k6-loadtest --network prod_default --cpus 1 --memory 1g"
-    remote+=" -p 127.0.0.1:$PORT:$PORT -v \$HOME/loadtest/k6:/scripts:ro -v \$HOME/loadtest/out:/out --user \$(id -u):\$(id -g)"
-    remote+=" $(printf '%q ' "${envs[@]}") $K6_IMAGE run /scripts/$SCENARIO.js"
-    ssh -t -o ExitOnForwardFailure=yes -L "$PORT:127.0.0.1:$PORT" unbutu "$remote" || true
-    scp -q "unbutu:loadtest/out/$NAME.*" loadtest/reports/ 2>/dev/null || echo "(không lấy được báo cáo – xem ~/loadtest/out trên server)"
+    base=https://$PROD_HOST
+    # Phải ra IP tailnet (100.64.0.0/10). Ra IP công khai = đang đi qua Funnel (relay, có giới hạn băng thông) → số đo sai.
+    ip=$(dscacheutil -q host -a name "$PROD_HOST" | awk '/^ip_address/{print $2; exit}')
+    [[ $ip =~ ^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\. ]] || die "$PROD_HOST ra '${ip:-không có IP}', không phải IP tailnet – bật Tailscale trên máy này"
+    net=(--add-host "$PROD_HOST:$ip")
     ;;
 *) die "TARGET là prod hoặc local" ;;
 esac
+docker info >/dev/null 2>&1 || die "Docker chưa chạy (open -a Docker)"
+
+tty=()
+[[ -t 0 && -t 1 ]] && tty=(-it)     # không có terminal (chạy nền, script) → bỏ -it
+# ${a[@]+...}: bash 3.2 của macOS báo lỗi với mảng rỗng khi set -u.
+docker run --rm ${tty[@]+"${tty[@]}"} --name k6-loadtest -p "127.0.0.1:$PORT:$PORT" ${net[@]+"${net[@]}"} \
+    -v "$PWD/loadtest/k6:/scripts:ro" -v "$PWD/loadtest/reports:/out" --user "$(id -u):$(id -g)" \
+    "${envs[@]}" -e "BASE_URL=$base" "$K6_IMAGE" run "/scripts/$SCENARIO.js" || true
 
 ls loadtest/reports/"$NAME".* 2>/dev/null | sed 's/^/>> Báo cáo: /' || true
