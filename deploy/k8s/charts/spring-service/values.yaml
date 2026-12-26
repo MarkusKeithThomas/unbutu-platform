@@ -45,6 +45,14 @@ otel:
   enabled: true
   endpoint: http://otel-collector:4318
   environment: prod
+  # Tỉ lệ request được ghi trace (CAP-2): "0.05" = 5%. Để trống = mặc định của OTel (ghi 100%).
+  # parentbased: service phía sau theo quyết định của gateway → 1 trace luôn đủ mọi chặng. trace_id trong log vẫn có ở mọi request.
+  tracesSampleRatio: ""
+
+# Mức log theo tên lớp/package ĐẦY ĐỦ (phân biệt hoa thường → truyền qua SPRING_APPLICATION_JSON, biến LOGGING_LEVEL_… không làm được
+# với tên lớp). Vd. bỏ dòng access log INFO của service sau gateway, giữ WARN/ERROR (lỗi, chậm):
+#   logLevels: { com.unbutu.ticket.platform.AccessLogFilter: WARN }
+logLevels: {}
 
 # Probe dùng Actuator. Khởi động chậm khi nhiều JVM lên cùng lúc (postmortem 2026-11-22) → startupProbe cho tới 300 s.
 probes:
