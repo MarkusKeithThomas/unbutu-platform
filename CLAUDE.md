@@ -7,7 +7,7 @@ Task theo từng mảng: `docs/tasks/<mảng>.md` – **chỉ đọc mục "Đan
 - Microservice Java Spring Boot, mỗi pod = 1 service, **k3s 1 node + Argo CD** trên 1 máy (`unbutu`, Ubuntu 24.04) từ 2026-11-29 (K8S-9, ADR-0010). Namespace `prod` (service), `infra` (Postgres/Redis/Redpanda/kafka-ui/otel). Kubeconfig Mac: `~/.kube/unbutu.yaml`.
 - Public: Vercel (UI) → `https://unbutu.tail3c11f4.ts.net` (Tailscale Funnel) → `http://10.43.100.20:80` (Service ClusterIP cố định `api-gateway-public` trên k3s).
 - Trạng thái + API đang có: `README.md`. Task theo mảng: `docs/tasks/`. Repo cấu hình prod `~/pro-ticket-workload`: AWS `038774852192`, `ap-southeast-1`.
-- Truy cập server: `ssh unbutu` (qua Tailscale, có passwordless sudo). Dùng `ssh -o BatchMode=yes unbutu '...'` cho lệnh không tương tác.
+- Truy cập server: `ssh unbutu` = **máy chủ đặt tại nhà** (laptop HP ProBook 450 G2, i5-5200U 2 nhân/4 luồng, 12 GB RAM) qua Tailscale, có passwordless sudo. CPU là giới hạn chính: `docs/tasks/capacity.md`. Dùng `ssh -o BatchMode=yes unbutu '...'` cho lệnh không tương tác.
 
 ## Quy tắc khi làm việc
 - **Bắt đầu mỗi việc mới** (code hay tài liệu): `git checkout main && git pull --ff-only`, rồi tạo nhánh mới từ `main` (`feat/…`, `fix/…`, `docs/…`, `ci/…`) → PR → merge. Không làm tiếp trên nhánh của PR cũ (PR có thể đã merge/squash).
@@ -41,4 +41,5 @@ Task theo từng mảng: `docs/tasks/<mảng>.md` – **chỉ đọc mục "Đan
 - Compose prod cũ đã **xoá hẳn** (2026-11-29). Backup Postgres: CronJob `infra/pg-backup` 02:00 → S3 (key chỉ-ghi; khôi phục bằng quyền admin – runbook `k8s.md`).
 - Tạo access key AWS bằng pipe → `create-secret`: chạy lại khi secret đã có sẽ **tạo thêm key thừa** (lệnh sau lỗi) → kiểm `aws iam list-access-keys`, xoá key không nằm trong secret.
 - Digest nằm ở `apps/<svc>.yaml`, **không** ở `values/<svc>.yaml` (đặt ở values → app con tự sync ngay, mất thứ tự wave).
+- Không `kubectl exec … java/jcmd` trong pod prod: JVM thứ hai (kèm OTel agent) vượt giới hạn RAM → pod **OOMKilled** (2026-12-26, catalog lỗi 43 giây). Xem cờ JVM: chạy image đó trên máy local, hoặc xem metrics JVM ở SigNoz.
 - Không in value secret ra màn hình/log; key/secret đi thẳng qua pipe (AWS → ssh, ssh-keygen → `gh secret set`).
