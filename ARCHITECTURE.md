@@ -38,10 +38,12 @@ unbutu: tailscaled giải mã TLS → proxy http://10.43.100.20:80 (Service api-
 ### 2.1 Máy chủ `unbutu`
 | Mục | Giá trị |
 |---|---|
-| Phần cứng | HP ProBook 450 G2 (laptop, 2015), 4 vCPU, 11 GiB RAM, SSD 512 GB (LVM đã mở rộng hết: / = 466 GB), swap 4 GB |
+| Vị trí | Máy chủ đặt tại nhà, vào bằng `ssh unbutu` (§2.3) |
+| Phần cứng | HP ProBook 450 G2 (laptop, 2015), CPU i5-5200U 2 nhân / 4 luồng tối đa 2,7 GHz, 11 GiB RAM, SSD 512 GB (LVM đã mở rộng hết: / = 466 GB), swap 4 GB |
 | OS | Ubuntu 24.04.5 LTS, x86_64 |
 | User | `chauhoaithuong` (sudo không cần mật khẩu: `/etc/sudoers.d/chauhoaithuong`) |
 | Mạng | Wifi `wlo1`, IP LAN DHCP (từng là .219, hiện .167) → **không dùng IP LAN** |
+| Năng lực | Đo được: 400 rps xem sự kiện, 10 lượt mua vé/giây; nghẽn ở CPU (`docs/loadtest/2026-12-26-nang-luc-may.md`, kế hoạch tăng: `docs/tasks/capacity.md`) |
 | Pin | **Hỏng (0%)** – chạy hoàn toàn bằng sạc; cúp điện = tắt ngay |
 | Ổ đĩa | Không mã hóa (boot không cần nhập gì) |
 
