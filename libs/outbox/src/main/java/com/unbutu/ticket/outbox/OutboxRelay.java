@@ -52,11 +52,11 @@ public class OutboxRelay {
     }
 
     // Topic tạo lúc khởi động có thể hụt (broker chưa lên) → tạo lại trước lần gửi đầu (broker tắt auto-create).
-    private boolean topicsReady;
+    private volatile boolean topicsReady;
 
     // Broker chết → không gõ lại mỗi 500 ms (log rác, giữ transaction vô ích): lùi dần tới 30 s.
-    private Instant nextAttempt = Instant.EPOCH;
-    private Duration backoff = Duration.ofSeconds(1);
+    private volatile Instant nextAttempt = Instant.EPOCH;   // volatile: 2 luồng gọi (poll + OutboxWaker)
+    private volatile Duration backoff = Duration.ofSeconds(1);
 
     private record Row(long id, String topic, String key, String payload, String requestId) {
     }
@@ -111,7 +111,7 @@ public class OutboxRelay {
         if (rows.size() == BATCH) {
             log.warn("OUTBOX DỒN: lô đầy {} event – ghi nhanh hơn gửi, event tới consumer trễ", BATCH);
         }
-        log.info("Outbox: đã gửi {} event (id {}..{})", rows.size(), rows.getFirst().id(), rows.getLast().id());
+        log.debug("Outbox: đã gửi {} event (id {}..{})", rows.size(), rows.getFirst().id(), rows.getLast().id());
     }
 
     /** Giữ 7 ngày cho việc tra cứu/điều tra; event log thật nằm ở Redpanda. */

@@ -8,6 +8,8 @@ import org.slf4j.MDC;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -19,11 +21,14 @@ public class Outbox {
     private final JdbcClient jdbc;
     private final JsonMapper json;
     private final Clock clock;
+    private final Runnable afterCommit;
 
-    public Outbox(JdbcClient jdbc, JsonMapper json, Clock clock) {
+    /** @param afterCommit gọi sau khi transaction commit (đánh thức relay) – phải nhanh, không ném lỗi. */
+    public Outbox(JdbcClient jdbc, JsonMapper json, Clock clock, Runnable afterCommit) {
         this.jdbc = jdbc;
         this.json = json;
         this.clock = clock;
+        this.afterCommit = afterCommit;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -39,5 +44,11 @@ public class Outbox {
                 .param("payload", json.writeValueAsString(envelope))
                 .param("occurredAt", Timestamp.from(envelope.occurredAt()))
                 .update();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                afterCommit.run();
+            }
+        });
     }
 }

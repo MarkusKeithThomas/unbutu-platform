@@ -171,9 +171,10 @@ class BookingRepository {
                 .param("id", id).update();
     }
 
-    void setExpiresAt(UUID id, Instant expiresAt) {
-        jdbc.sql("update bookings set expires_at = :exp, updated_at = now() where id = :id and status = 'PENDING'")
-                .param("exp", Timestamp.from(expiresAt)).param("id", id).update();
+    Optional<Row> setExpiresAt(UUID id, Instant expiresAt) {
+        return jdbc.sql("update bookings set expires_at = :exp, updated_at = now() where id = :id and status = 'PENDING' returning "
+                        + COLS)
+                .param("exp", Timestamp.from(expiresAt)).param("id", id).query((rs, i) -> map(rs)).optional();
     }
 
     /** PENDING/AWAITING_PAYMENT → CANCELLED. true nếu đổi được. Lỡ trả tiền sau khi huỷ → quyết toán xử lý như trả muộn. */

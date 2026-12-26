@@ -1,6 +1,7 @@
 package com.unbutu.ticket.gateway;
 
 import java.net.InetSocketAddress;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,6 +11,7 @@ import org.springframework.cloud.gateway.route.Route;
 import org.springframework.cloud.gateway.support.ServerWebExchangeUtils;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.stereotype.Component;
@@ -39,8 +41,12 @@ class AccessLogWebFilter implements WebFilter {
 
     private final long slowMs;
 
-    AccessLogWebFilter(@Value("${platform.log.slow-ms:1000}") long slowMs) {
+    private final int sample;
+
+    AccessLogWebFilter(@Value("${platform.log.slow-ms:1000}") long slowMs,
+                       @Value("${platform.log.access-sample:1}") int sample) {
         this.slowMs = slowMs;
+        this.sample = Math.max(1, sample);
     }
 
     @Override
@@ -61,6 +67,10 @@ class AccessLogWebFilter implements WebFilter {
         int code = status(exchange, signal, error);
         long durationMs = (System.nanoTime() - start) / 1_000_000;
         boolean slow = durationMs >= slowMs;
+        if (sample > 1 && !slow && code < 400 && request.getMethod() == HttpMethod.GET
+                && ThreadLocalRandom.current().nextInt(sample) != 0) {
+            return;   // đọc thành công, nhanh: chỉ ghi 1/N (platform.log.access-sample)
+        }
         Route route = exchange.getAttribute(ServerWebExchangeUtils.GATEWAY_ROUTE_ATTR);
         String upstream = route == null ? "none" : route.getUri().getHost();
         String method = request.getMethod().name();
