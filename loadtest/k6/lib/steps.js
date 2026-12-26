@@ -64,7 +64,9 @@ export function buildOptions({ iterSeconds = 0.2, extraThresholds = () => ({}) }
       maxVUs: Math.min(Math.max(50, Math.ceil(rps * iterSeconds * 4)), 4000),
       gracefulStop: '5s',
     };
-    const abort = { abortOnFail: STOP_ON_FAIL, delayAbortEval: '10s' };
+    // k6 tính delayAbortEval từ đầu CẢ LƯỢT TEST, không phải từ đầu bậc → cộng thời điểm bắt đầu của bậc. Để '10s' cho mọi
+    // bậc thì từ bậc 2 trở đi 1 nhịp giật ở giây đầu là bị chấm FAIL (22/11: bậc 500 rps FAIL chỉ sau ~1,2 s tải).
+    const abort = { abortOnFail: STOP_ON_FAIL, delayAbortEval: `${i * STEP_SEC + Math.min(10, STEP_SEC)}s` };
     const sel = `{scenario:${name}}`;
     thresholds[`http_req_duration${sel}`] = [{ threshold: `p(95)<${P95_MS}`, ...abort }];
     thresholds[`http_req_failed${sel}`] = [{ threshold: `rate<${MAX_ERR_PCT / 100}`, ...abort }];
