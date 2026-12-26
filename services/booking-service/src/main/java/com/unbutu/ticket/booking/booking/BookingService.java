@@ -127,14 +127,15 @@ public class BookingService {
             throw new BookingException(HttpStatus.SERVICE_UNAVAILABLE, "INVENTORY_UNAVAILABLE",
                     "Hệ thống giữ vé đang bận, vui lòng thử lại");
         }
-        switch (r.outcome()) {
-            case RESERVED -> bookings.setExpiresAt(bookingId, r.expiresAt());   // hạn giữ thật do inventory quyết
-            case SOLD_OUT, NOT_ON_SALE -> {
-                bookings.cancelPending(bookingId, r.outcome().name());
-                throw soldOut(r.outcome().name(), r.ticketTypeId());
-            }
+        if (r.outcome() != InventoryClient.Outcome.RESERVED) {
+            bookings.cancelPending(bookingId, r.outcome().name());
+            throw soldOut(r.outcome().name(), r.ticketTypeId());
         }
-        return new CreateResult(get(userId, bookingId), true);
+        // Hạn giữ thật do inventory quyết. UPDATE … RETURNING trả luôn đơn → khỏi đọc lại; rỗng = đơn vừa đổi trạng thái (khách huỷ).
+        BookingView view = bookings.setExpiresAt(bookingId, r.expiresAt())
+                .map(row -> views(List.of(row)).getFirst())
+                .orElseGet(() -> get(userId, bookingId));
+        return new CreateResult(view, true);
     }
 
     public BookingView get(UUID userId, UUID bookingId) {

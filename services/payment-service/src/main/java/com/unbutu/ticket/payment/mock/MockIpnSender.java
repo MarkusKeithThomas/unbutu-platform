@@ -5,6 +5,7 @@ import com.unbutu.ticket.payment.mock.fault.Dice;
 import com.unbutu.ticket.payment.mock.fault.IpnFault;
 import com.unbutu.ticket.payment.mock.fault.IpnPlan;
 import com.unbutu.ticket.payment.vnpay.VnpaySigner;
+import jakarta.annotation.PreDestroy;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -13,6 +14,11 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -41,6 +47,12 @@ class MockIpnSender {
     private final String ipnUrl;
     private final String tmnCode;
     private final List<Duration> backoff;
+
+    private static final int BATCH = 50;
+    private static final int SENDERS = 6;   // < pool DB (Hikari 10): merchant xử lý IPN cũng ở service này và cần kết nối
+    private final AtomicBoolean queued = new AtomicBoolean();
+    private final ExecutorService waker = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("mock-ipn-waker").factory());
+    private final ExecutorService senders = Executors.newFixedThreadPool(SENDERS, Thread.ofPlatform().daemon().name("mock-ipn-", 0).factory());
 
     MockIpnSender(MockBank bank, VnpaySigner signer, List<IpnFault> faults, Dice dice, RestClient.Builder builder, Clock clock,
                   @Value("${payment.mock.ipn-url}") String ipnUrl, @Value("${payment.vnpay.tmn-code}") String tmnCode,
@@ -74,35 +86,66 @@ class MockIpnSender {
         if (!plan.applied().isEmpty()) {
             log.warn("GIẢ LẬP lỗi cho {}: {} ({} lần gửi)", txnRef, plan.applied(), plan.deliveries().size());
         }
+        wake();
         return plan.applied();
     }
 
+    /** Như VNPay: có kết quả là gửi IPN ngay, nhiều đơn song song. Gom các lần gọi liền nhau thành 1 lần quét. */
+    private void wake() {
+        if (!queued.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            waker.execute(() -> {
+                queued.set(false);
+                dispatch();
+            });
+        } catch (RejectedExecutionException e) {
+            queued.set(false);   // service đang tắt – IPN nằm trong bảng, lần khởi động sau gửi
+        }
+    }
+
+    /** Lịch 1 s chỉ còn lo phần hẹn giờ: lỗi giả lập ipn-delay, gửi lại theo backoff. */
     @Scheduled(fixedDelay = 1000)
     void dispatch() {
-        for (var d : bank.claimDue(50)) {
+        List<MockBank.Delivery> due;
+        do {
+            due = bank.claimDue(BATCH);
+            CompletableFuture.allOf(due.stream()
+                    .map(d -> CompletableFuture.runAsync(() -> deliver(d), senders))
+                    .toArray(CompletableFuture[]::new)).join();
+        } while (due.size() == BATCH);
+    }
+
+    private void deliver(MockBank.Delivery d) {
+        try {
             var txn = bank.find(d.txnRef()).orElse(null);
             if (txn == null) {
                 bank.gaveUp(d.id(), "không thấy giao dịch");
-                continue;
+                return;
             }
             if (d.fakeNetworkErrors() > 0) {
                 retryOrGiveUp(d, "GIẢ LẬP mất mạng", true);
-                continue;
+                return;
             }
-            try {
-                JsonNode r = http.get().uri(URI.create(ipnUrl + "?" + query(txn, IpnPlan.Tamper.valueOf(d.tamper()))))
-                        .header("X-Request-Id", "ipn-" + d.txnRef())   // 1 lần chạy job gửi nhiều đơn → id riêng từng giao dịch
-                        .retrieve().body(JsonNode.class);
-                String code = r == null ? "" : r.path("RspCode").asString();
-                if ("00".equals(code) || "02".equals(code)) {
-                    bank.delivered(d.id(), code + " " + r.path("Message").asString());
-                } else {
-                    retryOrGiveUp(d, "merchant RspCode " + code, false);
-                }
-            } catch (Exception e) {
-                retryOrGiveUp(d, e.getClass().getSimpleName() + ": " + e.getMessage(), false);
+            JsonNode r = http.get().uri(URI.create(ipnUrl + "?" + query(txn, IpnPlan.Tamper.valueOf(d.tamper()))))
+                    .header("X-Request-Id", "ipn-" + d.txnRef())   // 1 lần quét gửi nhiều đơn → id riêng từng giao dịch
+                    .retrieve().body(JsonNode.class);
+            String code = r == null ? "" : r.path("RspCode").asString();
+            if ("00".equals(code) || "02".equals(code)) {
+                bank.delivered(d.id(), code + " " + r.path("Message").asString());
+            } else {
+                retryOrGiveUp(d, "merchant RspCode " + code, false);
             }
+        } catch (Exception e) {
+            retryOrGiveUp(d, e.getClass().getSimpleName() + ": " + e.getMessage(), false);
         }
+    }
+
+    @PreDestroy
+    void stop() {
+        waker.shutdown();
+        senders.shutdown();
     }
 
     private void retryOrGiveUp(MockBank.Delivery d, String why, boolean fake) {

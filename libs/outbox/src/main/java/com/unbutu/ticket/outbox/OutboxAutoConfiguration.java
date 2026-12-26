@@ -1,6 +1,7 @@
 package com.unbutu.ticket.outbox;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.beans.factory.ObjectProvider;
@@ -27,8 +28,8 @@ public class OutboxAutoConfiguration {
 
     @Bean
     @ConditionalOnBean(JdbcClient.class)
-    Outbox outbox(JdbcClient jdbc, JsonMapper json, ObjectProvider<Clock> clock) {
-        return new Outbox(jdbc, json, clock.getIfAvailable(Clock::systemUTC));
+    Outbox outbox(JdbcClient jdbc, JsonMapper json, ObjectProvider<Clock> clock, ObjectProvider<OutboxWaker> waker) {
+        return new Outbox(jdbc, json, clock.getIfAvailable(Clock::systemUTC), () -> waker.ifAvailable(OutboxWaker::wake));
     }
 
     @Bean
@@ -39,5 +40,12 @@ public class OutboxAutoConfiguration {
                             @Value("${spring.application.name}") String serviceName) {
         List<NewTopic> declared = topics.orderedStream().toList();
         return new OutboxRelay(jdbc, kafka, admin, declared, clock.getIfAvailable(Clock::systemUTC), serviceName);
+    }
+
+    @Bean
+    @ConditionalOnBean({JdbcClient.class, KafkaTemplate.class})
+    @ConditionalOnProperty(name = "outbox.relay-enabled", havingValue = "true", matchIfMissing = true)
+    OutboxWaker outboxWaker(OutboxRelay relay, @Value("${outbox.wake-delay:20ms}") Duration delay) {
+        return new OutboxWaker(relay, delay);
     }
 }

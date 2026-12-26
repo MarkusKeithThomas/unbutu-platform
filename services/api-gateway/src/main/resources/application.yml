@@ -8,7 +8,29 @@ spring:
           httpclient:
             connect-timeout: 2000   # ms – không kết nối được service trong 2s thì báo lỗi
             response-timeout: 5s    # service trả lời quá 5s thì gateway trả 504
+          # Cache response có sẵn của Spring Cloud Gateway (Caffeine, trong RAM từng instance – CAP-5): chỉ bật ở 2 route
+          # công khai bên dưới, KHÔNG bật toàn cục. Admin sửa sự kiện → khách thấy chậm tối đa bằng TTL.
+          filter:
+            local-response-cache:
+              enabled: ${GATEWAY_CACHE_ENABLED:true}
+          global-filter:
+            local-response-cache:
+              enabled: false
           routes:
+            - id: catalog-public             # danh sách, chi tiết, hạng vé: giống nhau với mọi khách
+              uri: ${services.catalog.url}
+              predicates:
+                - Method=GET
+                - Path=/api/catalog/events,/api/catalog/events/**
+              filters:
+                - LocalResponseCache=${GATEWAY_CACHE_CATALOG_TTL:5s},32MB
+            - id: availability-public        # "Còn x/y": TTL 1 s, khớp Cache-Control của inventory
+              uri: ${services.inventory.url}
+              predicates:
+                - Method=GET
+                - Path=/api/inventory/events/*/availability
+              filters:
+                - LocalResponseCache=${GATEWAY_CACHE_AVAILABILITY_TTL:1s},8MB
             - id: catalog
               uri: ${services.catalog.url}
               predicates:
@@ -67,6 +89,12 @@ services:
 server:
   port: ${SERVER_PORT:8080}
   shutdown: graceful
+
+platform:
+  log:
+    # Request đọc công khai thành công và nhanh (GET 2xx/3xx): chỉ ghi 1/N dòng access log. Lỗi, chậm và mọi request ghi
+    # dữ liệu luôn được ghi. 1 = ghi tất cả.
+    access-sample: ${ACCESS_LOG_SAMPLE:1}
 
 management:
   endpoints:

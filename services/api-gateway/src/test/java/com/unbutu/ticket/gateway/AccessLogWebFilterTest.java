@@ -15,7 +15,7 @@ import reactor.core.publisher.Mono;
 @ExtendWith(OutputCaptureExtension.class)
 class AccessLogWebFilterTest {
 
-    private final AccessLogWebFilter filter = new AccessLogWebFilter(1000);
+    private final AccessLogWebFilter filter = new AccessLogWebFilter(1000, 1);
 
     @Test
     void logsOneLinePerRequestWithStatus(CapturedOutput output) {
