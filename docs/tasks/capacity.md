@@ -15,7 +15,7 @@ Tiêu chí PASS: browse p95 < 300 ms; purchase p95 < 1.500 ms và có QR p95 < 5
   Xong khi: dòng "sau đợt 1" của bảng "Kết quả" có đủ browse + purchase.
 
 ### Đợt 1 – cấu hình, gần như không sửa code
-- [ ] **CAP-1 · Cắm dây LAN** cho server (người dùng); Mac cũng cắm dây lúc đo. Wi-Fi giật tới 130–140 ms ở cả hai đầu nên p95 đo từ Mac không tin được.
+- [ ] **CAP-1 · Cắm dây LAN** cho server (người dùng); Mac cũng cắm dây lúc đo. Wi-Fi có lúc giật 130–140 ms ở cả hai đầu nên p95 đo từ Mac chưa tin được.
   Xong khi: `ip -br link show enp8s0` = UP và route mặc định đi qua nó.
 
 ### Đợt 2 – code + tách tải nền

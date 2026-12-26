@@ -85,8 +85,10 @@ Kịch bản: chỉ `GET /api/catalog/events` (prod chưa có sự kiện nên k
 | CPU phần quan sát ở bậc 400 (2 collector + ClickHouse) | 1,05 core | 0,43 core |
 | CPU rảnh ở bậc 400 | 7% | 30% |
 
+Mỗi cột là 1 lượt đo; riêng bậc 400 "sau" đo 2 lượt, đều PASS (p95 171 và 227 ms).
+
 Phát hiện:
-- **Đường mạng, không phải app, làm hỏng p95.** Cùng lúc đó access log của gateway cho p95 9–48 ms ở 400 rps và 52–81 ms ở 500 rps, còn k6 thấy
+- **Phần chậm nằm ngoài gateway** (Wi-Fi hoặc `tailscaled`, chưa tách được – đo lại khi có dây LAN). Cùng lúc đó access log của gateway cho p95 9–48 ms ở 400 rps và 52–81 ms ở 500 rps, còn k6 thấy
   171–902 ms. Wi-Fi giật cả hai đầu: Mac→router trung bình 22 ms (có lúc 132), server→router 5 ms (có lúc 144).
 - **`tailscaled` tốn 0,6–0,86 core** ở 400–500 rps để giải mã. Khách thật cũng đi qua nó (Funnel). Ở 400 rps, CPU mỗi request ≈ 4,5 ms,
   trong đó ~1,5 ms là `tailscaled`, nên trần qua TLS ≈ (3,4 − 1,0) ÷ 4,5 ms ≈ **530 rps** [ước tính].
