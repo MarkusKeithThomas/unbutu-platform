@@ -4,11 +4,12 @@
 > Chi tiết task: `docs/tasks/<mảng>.md` (chỉ đọc mục "Đang mở"). Cập nhật: 2026-12-26.
 
 ## Làm ngay – tăng năng lực máy (`docs/tasks/capacity.md`)
-Hiện 400 rps xem / 10 lượt mua/giây, nghẽn CPU. Số đo + cách tính: `docs/loadtest/2026-12-26-nang-luc-may.md`.
-1. **CAP-0** chờ người dùng: merge `pro-ticket-workload#26` (RAM 768 MiB, **merge = rollout ngay**) + tạo 1 sự kiện đang bán (prod đang trống)
-   → chạy `/admin/loadtest` browse + purchase → ghi mốc vào bảng "Kết quả".
-2. **CAP-1** người dùng cắm dây LAN. Rồi CAP-2 (lấy mẫu trace 5%), CAP-3 (k6 từ Mac), CAP-4 (liveness gateway).
-3. Cần người dùng chọn trước đợt 2–3: nơi đặt SigNoz (CAP-8), Cloudflare hay Vercel làm CDN (CAP-9).
+Đợt 1 đã lên prod (CAP-2, 3, 4). Số đo: `docs/loadtest/2026-12-26-nang-luc-may.md` §8.
+1. **CAP-0** chờ người dùng: Approve deploy (#90) → tạo 1 sự kiện đang bán (prod đang trống) → `/admin/loadtest` browse + purchase
+   → ghi vào bảng "Kết quả".
+2. **CAP-1** người dùng cắm dây LAN cho server (và Mac lúc đo).
+3. Sau đó đợt 2, bắt đầu từ CAP-5 (cache + nén ở gateway) và CAP-6 (429 khi quá tải).
+4. Cần người dùng chọn: nơi đặt SigNoz (CAP-8), Cloudflare hay Vercel (CAP-9).
 
 ## Kiểm sau deploy `a936642` (đã lên prod 2026-12-26)
 - SigNoz: `body CONTAINS 'NGHẼN'`, `log.logger = 'k8s.event'`, `requestId = 'ipn-…'` ra đủ payment → booking → inventory → notification.
