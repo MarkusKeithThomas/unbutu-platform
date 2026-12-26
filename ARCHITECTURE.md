@@ -435,6 +435,9 @@ curl --resolve unbutu.tail3c11f4.ts.net:443:$IP https://unbutu.tail3c11f4.ts.net
   ~300 rps thoải mái, gãy ở 400–500 vì CPU; ~80% request vào catalog mà không có CDN). Cache chuỗi JSON (bỏ JPA/DB/serialize),
   admin ghi → xoá cả 2 tầng sau commit. Redis prod dùng chung với inventory (`noeviction`) → chỉ key có số lượng giới hạn
   (10 trang đầu, sự kiện có thật) + TTL; Redis lỗi → đọc DB. Sau: Redis riêng cho cache (`allkeys-lru`) khi nhiều instance.
+- [x] **Cache response ở gateway** (2026-12-26, #92): `LocalResponseCache` có sẵn của Spring Cloud Gateway, 5 s cho GET công khai của catalog, 1 s cho
+  availability; admin sửa sự kiện → khách thấy chậm thêm tối đa 5 s. Tắt: `GATEWAY_CACHE_ENABLED=false`. Browse trong server 500 → 1.500 rps.
+- [x] **Outbox đánh thức relay ngay sau commit** (2026-12-26, #92; gom trong `outbox.wake-delay` 20 ms), polling giữ làm lưới an toàn (ADR-0007).
 - [x] **Nút bấm load test trên web** (2026-11-22, người dùng chọn – LT-C): trang `/admin/loadtest` (chỉ ADMIN, qua Funnel như các trang admin khác)
   + `loadtest-service`: image có sẵn binary k6 (Dockerfile target `runtime-k6`), chạy k6 như **tiến trình con** – không mount `docker.sock`.
   1 lượt/lúc, trần `LOADTEST_MAX_RPS` (2000) + tổng ≤ 30′, đọc số liệu trực tiếp qua REST API của k6 (127.0.0.1:6565), lịch sử ở `loadtest_db`.

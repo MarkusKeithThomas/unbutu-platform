@@ -37,7 +37,8 @@ Thêm cột: `service.name`, `trace_id`, `requestId` (timestamp có sẵn). Lưu
 → Qua Kafka phải lọc bằng `requestId`, không phải `trace_id`.
 
 **Khi service đã bật CAP-2** (`tracesSampleRatio`, `logLevels` trong `pro-ticket-workload/prod/k8s/values/<svc>.yaml`): chỉ ~5% request có trace,
-và service sau gateway chỉ ghi access log khi lỗi (5xx) hoặc chậm. Gateway vẫn ghi mọi request. `trace_id` có trong log không có nghĩa là
+và service sau gateway chỉ ghi access log khi lỗi (5xx) hoặc chậm. Gateway chỉ ghi 1/20 GET thành công và nhanh (`ACCESS_LOG_SAMPLE`); lỗi, chậm
+và request ghi luôn có log. Nghi cache trả dữ liệu cũ: đặt `GATEWAY_CACHE_ENABLED: "false"` ở env của gateway. `trace_id` có trong log không có nghĩa là
 mở được trace đó. Cần trace đủ để tìm lỗi: tạm đặt `tracesSampleRatio: "1"` ở `api-gateway` (service sau theo quyết định của gateway).
 
 ## 2. CPU / RAM của máy – nghi phạm số 1 (chỉ 2 nhân thật, 4 luồng)

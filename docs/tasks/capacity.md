@@ -1,31 +1,22 @@
 # Task – phục vụ tải tối đa trên máy `unbutu` (CAP)
 
 Mục tiêu: **browse 1.000+ rps, purchase 25+ lượt/giây** trên đúng laptop hiện có, công nghệ gần production công ty.
-Mốc trước đợt 1: 400 rps / 10 lượt/giây. Số đo, cách tính, nguồn: `docs/loadtest/2026-12-26-nang-luc-may.md`.
+Hiện tại: 1.500 rps / 25 lượt/giây đo trong server; 300 rps đo từ ngoài qua HTTPS. Số đo, cách tính, nguồn: `docs/loadtest/2026-12-26-nang-luc-may.md`.
 
 Quy tắc: **mỗi lần chỉ đổi 1 thứ → đo lại đúng 2 kịch bản → ghi 1 dòng vào bảng "Kết quả"**. Không tăng ≥ 10% thì lùi lại.
 Tiêu chí PASS: browse p95 < 300 ms; purchase p95 < 1.500 ms và có QR p95 < 5 s; lỗi < 1%; bỏ lượt < 5%.
 
 ## Đang mở
-### Đợt 0 – có mốc sạch (bắt buộc trước)
-- [ ] **CAP-0 · Đo mốc bằng 2 kịch bản chuẩn** (#26 đã merge: catalog + gateway 768 MiB)
-  1. Approve bản deploy có #90 (sửa chấm điểm từng bậc).
-  2. Tạo 1 sự kiện đang bán (`/admin`): prod **chưa có sự kiện nào** nên `browse` dừng ngay ở setup.
-  3. `/admin/loadtest`: browse `100,200,300,400,500,600` rồi purchase `5,10,15,20`, 30 s/bậc.
-  Xong khi: dòng "sau đợt 1" của bảng "Kết quả" có đủ browse + purchase.
-
-### Đợt 1 – cấu hình, gần như không sửa code
-- [ ] **CAP-1 · Cắm dây LAN** cho server (người dùng); Mac cũng cắm dây lúc đo. Wi-Fi có lúc giật 130–140 ms ở cả hai đầu nên p95 đo từ Mac chưa tin được.
-  Xong khi: `ip -br link show enp8s0` = UP và route mặc định đi qua nó.
-
 ### Đợt 2 – code + tách tải nền
-- [ ] **CAP-5 · Cache + nén ở gateway**: `LocalResponseCache` cho GET `/api/catalog/events/**` (và availability 1 s), bật nén.
-  Chú ý: gateway cache không xoá được khi admin sửa sự kiện → TTL ngắn (5 s).
+- [ ] **CAP-11 · Sau deploy máy yếu nhiều phút** (ưu tiên 1): lượt mua vé đầu sau deploy chỉ đạt 3,7/giây ở bậc 10, lượt ba mới PASS 25/giây.
+  Đo: profile JFR lúc nguội (local, giới hạn CPU như prod) để biết có đúng là JIT không. Hướng: Java 25 + AOT cache (Spring Boot hỗ trợ từ Java 25;
+  muốn lợi cả lúc chạy thì training run phải giống tải thật), hoặc tự làm nóng trước khi pod nhận khách.
+  Xong khi: trong 2 phút sau rollout, purchase 10/giây PASS.
+- [ ] **CAP-5b · Nén response ở gateway** (cache đã xong ở #92). Đo CPU trước/sau vì nén cũng tốn CPU.
 - [ ] **CAP-6 · Chặn tải thay vì sụp**: rate limit theo IP/tài khoản (Redis) + giới hạn request đồng thời, vượt → 429 nhanh.
   Xong khi: bắn gấp 2 lần trần, lượng phục vụ được vẫn ≥ 90% trần và không pod nào restart.
-- [ ] **CAP-7 · Luồng mua vé nhẹ hơn**: (a) virtual threads (`spring.threads.virtual.enabled`) cùng Java 25; (b) giảm hỏi lặp chờ QR
-  (bậc 20/s tốn ~11 request/lượt so với ~7 ở bậc 10/s); (c) consumer Kafka xử lý theo lô; (d) IPN giả lập gửi song song (trần 50/s).
-  Profile bằng JFR trước khi sửa. Mỗi ý 1 PR.
+- [ ] **CAP-7b · Luồng mua vé nhẹ hơn, phần còn lại**: virtual threads cùng Java 25; giảm hỏi lặp chờ QR; consumer Kafka xử lý theo lô.
+  JFR (local) không thấy điểm nóng đơn lẻ: CPU rải đều Kafka, Jackson, Spring MVC, OTel agent. Mỗi ý 1 PR.
 - [ ] **CAP-8 · SigNoz ra khỏi máy** – **cần người dùng chọn nơi đặt** (máy khác ở nhà / VPS / SaaS). Giải phóng ~0,3 core + ~1,1 GB RAM lúc rảnh,
   nhiều hơn khi có tải. Chỉ đổi exporter của collector, không sửa service (ADR-0006).
 
@@ -42,11 +33,18 @@ Tiêu chí PASS: browse p95 < 300 ms; purchase p95 < 1.500 ms và có QR p95 < 5
 | 2026-11-22 | mốc cũ (compose) | 400 rps | 10/s | ~3,7/4 (purchase) | k6 chung máy |
 | 2026-12-26 | trước CAP-2 (RAM 768 MiB) | 300 rps ¹ | – | 3,7/4 ở bậc 400 | k6 từ Mac |
 | 2026-12-26 | CAP-2 (gateway + catalog) | **400 rps** ¹ | – | 2,8/4 ở bậc 400 | k6 từ Mac |
-| | sau đợt 1 (CAP-0) | | | | |
+| 2026-12-26 | sau đợt 1 (CAP-0, `c76abdd`) | **500 rps** ² | **20/s** ² | 4/4 (purchase) | k6 trong server |
+| 2026-12-26 | CAP-5 + CAP-7 (#92, `31a4870`) | **1.500 rps** ² | **25/s** ² ³ | 4/4 (purchase) · 2,9/4 (browse) | k6 trong server |
+| 2026-12-27 | như trên, đo từ Mac qua HTTPS | **300 rps** (400–500 lúc đạt lúc không) | – | 1,8/4 | tailnet, Wi-Fi |
 
 ¹ Chỉ `GET /api/catalog/events`, chưa phải `browse` đủ 4 API.
+² Không so được với các dòng "k6 từ Mac": không đi qua mạng và TLS.
+³ Chỉ 1 lượt đo, khi JVM đã nóng; hai lượt ngay sau deploy đều FAIL (CAP-11).
 
 ## Đã xong
+- 2026-12-26 · CAP-7 (một phần): đánh thức outbox sau commit, IPN giả lập gửi song song, bớt 1 query (#92). Có QR p95 ở 20/giây: 2,7 → 0,9 s.
+- 2026-12-26 · CAP-5 (phần cache): `LocalResponseCache` 5 s (catalog), 1 s (availability); access log lấy mẫu 1/20 (#92, pro-ticket-workload #30).
+- 2026-12-26 · CAP-0: đủ mốc browse + purchase. CAP-1 (dây LAN) bỏ: người dùng không có dây, nút web đo không qua Wi-Fi.
 - 2026-12-26 · CAP-2: trace 5% + access log chỉ khi lỗi/chậm cho 7 service (chart #89; pro-ticket-workload #27, #28, #29). CPU quan sát ở 400 rps: 1,05 → 0,43 core.
   Chưa kiểm tiêu chí lúc purchase (< 0,3 core) – làm cùng CAP-0.
 - 2026-12-26 · CAP-3: `make loadtest` chạy k6 trên Mac qua tailnet; sửa lỗi chấm điểm từng bậc (#90).
