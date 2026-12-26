@@ -7,12 +7,14 @@ Claude từ số đo, **chưa kiểm chứng** – chỉ thay bằng số thật
 ## 1. Kết luận
 | Mốc | Xem sự kiện (`browse`) | Mua vé đủ luồng (`purchase`) | Loại số |
 |---|---|---|---|
-| **Trước đợt 1** | **400 rps** (bậc 500 chưa kết luận được, xem §8) | **10 lượt/giây** (≈ 70 request/giây) | [đo] 2026-11-22 |
-| Sau đợt 1 (cấu hình) | ~500 rps qua TLS từ ngoài · 600–800 rps nếu đo tại gateway | 15–20 lượt/giây | [ước tính], một phần đã đo ở §8 |
-| Sau đợt 2 (code + chuyển SigNoz ra ngoài) | 1.000–1.800 rps | 25–35 lượt/giây (≈ 90–125 nghìn đơn/giờ) | [ước tính] |
-| Sau đợt 3 (CDN) | biên trả lời, máy gần như không nhận thêm tải đọc | như đợt 2 (ghi không cache được) | [ước tính] |
+| Trước CAP-5/7 (`c76abdd`), đo trong server | 500 rps | 20 lượt/giây | [đo] 26/12 |
+| **Hiện tại (`31a4870`), đo trong server** | **1.500 rps** (chưa thử cao hơn) | **25 lượt/giây** khi JVM đã nóng (1 lượt đo) | [đo] 26/12, §9 |
+| **Hiện tại, đo từ Mac qua HTTPS/tailnet** | **300 rps** chắc chắn; 400–500 lúc đạt lúc không | – | [đo] 27/12, §9 |
+| Ngay sau deploy (JVM nguội) | – | **chưa tới 10 lượt/giây** | [đo] 26/12, §9 |
+| Sau CAP-9 (CDN) | biên trả lời, máy gần như không nhận thêm tải đọc | như hiện tại (ghi không cache được) | [ước tính] |
 
-**Giới hạn là CPU**, không phải RAM, ổ đĩa, Postgres hay Redis.
+**Mua vé: giới hạn là CPU** (0–4% rảnh ở bậc cao nhất), không phải RAM, ổ đĩa, Postgres hay Redis. **Xem sự kiện: giới hạn là đường vào**
+(tailnet/Wi-Fi), vì máy còn 54% CPU rảnh khi đo từ ngoài.
 
 ## 2. Máy [đo 2026-12-26]
 | Mục | Giá trị | Ý nghĩa |
@@ -62,7 +64,7 @@ CPU lúc **không có khách**: idle 75% → nền tốn **~1,0 / 4 core** (Clic
 | Điều phối | k3s + Argo CD + Helm + ESO | EKS/GKE + Argo CD | giữ |
 | Event / DB / cache | Redpanda · Postgres 17 · Redis | Kafka/MSK · Aurora/RDS · ElastiCache | giữ (cùng giao thức) |
 | CDN | **chưa có** | CloudFront / Cloudflare | **thêm** (CAP-9) |
-| Quan sát | SigNoz **chung máy**, trace 100% | cụm riêng hoặc SaaS, có lấy mẫu | lấy mẫu ngay; chuyển ra ngoài (CAP-8) |
+| Quan sát | SigNoz **chung máy**, trace 5% (từ 26/12) | cụm riêng hoặc SaaS, có lấy mẫu | chuyển ra ngoài (CAP-8) |
 | Gateway | Spring Cloud Gateway (JVM) | Envoy/Kong/ALB + Gateway API | giữ, đo rồi mới xét Envoy. Không chọn ingress-nginx (ngừng bảo trì 3/2026 [nguồn 6]); cache của Envoy chưa dùng được cho production [nguồn 7] |
 | Runtime | Java 21, luồng Tomcat thường | Java 21/25 + virtual threads | Java 25 LTS: virtual thread không còn bị ghim bởi `synchronized` (JEP 491, từ JDK 24 [nguồn 8]) |
 | Bắn tải | k6 trên chính server | k6 trên máy/cụm riêng | chuyển ra ngoài (CAP-3) |
@@ -94,6 +96,55 @@ Phát hiện:
   trong đó ~1,5 ms là `tailscaled`, nên trần qua TLS ≈ (3,4 − 1,0) ÷ 4,5 ms ≈ **530 rps** [ước tính].
 - **Lỗi công cụ (đã sửa, #90):** k6 tính `delayAbortEval` từ đầu cả lượt test nên từ bậc hai trở đi bị chấm FAIL ngay giây đầu. Cả hai lần
   "500 rps FAIL" ngày 22/11 chỉ có ~1,2 giây tải. Nút bấm web có bản sửa sau khi Approve deploy.
+
+## 9. Đo sau CAP-5 + CAP-7 (#92, 26–27/12) [đo]
+k6 chạy trong server (nút `/admin/loadtest`), 30 giây/bậc, cùng ngưỡng trước và sau. Prod chỉ có 1 sự kiện công khai → gần như mọi request đọc trúng cache;
+nhiều sự kiện hơn thì tỉ lệ trúng thấp hơn, chưa đo.
+
+**Browse** (p95 < 300 ms)
+
+| rps | Trước: đạt / p95 | Sau: đạt / p95 |
+|---|---|---|
+| 300 | 300 / 15 ms | 300 / 4 ms |
+| 500 | 500 / 71 ms PASS | 500 / 4 ms PASS |
+| 600 · 700 | 465 / 324 ms **FAIL** (600) | 700 / 8 ms PASS (700) |
+| 1.100 | – | 1.098 / 49 ms PASS |
+| 1.300 | – | 1.298 / 61 ms PASS |
+| 1.500 | – | 1.455 / 163 ms PASS, bỏ 3% lượt; gateway 1,05 core, máy rảnh 27% |
+
+**Purchase** (p95 < 1.500 ms, có QR p95 < 5 s; 0% lỗi trừ chỗ ghi rõ)
+
+| Lượt/giây | Trước, đã nóng: đạt / p95 / có QR | Sau, đã nóng: đạt / p95 / có QR |
+|---|---|---|
+| 10 | 10 / 32 ms / 2,1 s | 10 / 43 ms / **0,7 s** |
+| 15 | 15 / 35 ms / 2,1 s | 15 / 48 ms / **0,7 s** |
+| 20 | 20 / 63 ms / 2,7 s PASS | 20 / 104 ms / **0,9 s** PASS |
+| 25 | 18,8 / 807 ms / 9,4 s **FAIL** | 25 / 107 ms / **0,9 s** PASS |
+| 30 | 16,9 / 1.310 ms / 12,7 s FAIL | 28,6 / 507 ms / 5,8 s **FAIL** (có QR) |
+
+**Cần thận trọng với số 25/giây:** đó là lượt mua vé **thứ ba** sau deploy. Hai lượt trước đều FAIL:
+
+| Lượt sau deploy | Bậc | Đạt | p95 | Có QR p95 |
+|---|---|---|---|---|
+| 1 (pod gateway mới ~3 phút) | 10 · 20 | 3,7 · 3,6 | 2,2 s · 3,8 s | 27 s · 30 s; bậc 20: lỗi 0,09%, 88% đơn có QR kịp giờ |
+| 2 | 20 · 25 | 17,3 · 14,3 | 0,7 s · 1,5 s | 7,5 s · 15,8 s |
+| 3 | 10 → 25 PASS | đủ | ≤ 107 ms | ≤ 0,95 s |
+
+CPU 0% rảnh ở lượt 1 và 2. [suy đoán] JIT đang biên dịch; chưa profile lúc nguội để xác nhận. Trước #92, lượt thứ hai đã PASS 20/giây,
+nên chưa loại trừ được bản mới khởi động chậm hơn. → CAP-11.
+
+**Từ Mac qua HTTPS (tailnet), `browse` đủ 4 API, 15 giây/bậc, 2 lượt**
+
+| rps | Lượt 1 | Lượt 2 | CPU máy (lượt 2) |
+|---|---|---|---|
+| 300 | PASS, p95 132 ms | PASS, p95 137 ms | rảnh 68%, `tailscaled` 0,36 core |
+| 400 | – | FAIL (bỏ lượt), đạt 380, p95 253 ms | rảnh 54%, `tailscaled` 0,79 core |
+| 500 | FAIL, đạt 345, p95 1.012 ms | PASS, đạt 492, p95 185 ms | rảnh 54%, `tailscaled` 0,67 core |
+
+Kết quả dao động trong khi máy còn hơn nửa CPU → nghẽn ở đường truyền hoặc `tailscaled`, chưa tách được. Khách thật vào qua Funnel: **chưa đo**.
+
+**Kiểm dữ liệu:** 8.861 thanh toán thành công = 8.861 đơn `CONFIRMED`; đơn nào cũng có vé; outbox không còn event chưa gửi.
+**Lúc rollout #92:** 2/96 request dò bị mất kết nối (23:40:39 và 23:40:44, trước khi gateway được thay) – chưa rõ do máy bận hay do mạng.
 
 ## Nguồn
 1. https://www.cpubenchmark.net/cpu.php?id=2440
