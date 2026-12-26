@@ -56,10 +56,17 @@ spec:
             - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: {{ .Values.otel.endpoint | quote }} }
             - { name: OTEL_LOGS_EXPORTER, value: none }
             - { name: OTEL_METRIC_EXPORT_INTERVAL, value: "30000" }
+            {{- with .Values.otel.tracesSampleRatio }}
+            - { name: OTEL_TRACES_SAMPLER, value: parentbased_traceidratio }
+            - { name: OTEL_TRACES_SAMPLER_ARG, value: {{ . | quote }} }
+            {{- end }}
             - name: POD_NAME
               valueFrom: { fieldRef: { fieldPath: metadata.name } }
             - name: OTEL_RESOURCE_ATTRIBUTES
               value: "deployment.environment.name={{ .Values.otel.environment }},service.version={{ .Values.appVersion }},k8s.pod.name=$(POD_NAME),k8s.namespace.name={{ .Release.Namespace }}"
+            {{- end }}
+            {{- with .Values.logLevels }}
+            - { name: SPRING_APPLICATION_JSON, value: {{ dict "logging" (dict "level" .) | toJson | quote }} }
             {{- end }}
             {{- range $k, $v := .Values.env }}
             - { name: {{ $k }}, value: {{ $v | quote }} }
