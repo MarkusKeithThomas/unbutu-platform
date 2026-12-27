@@ -34,9 +34,10 @@ public class PaymentRepository {
                 .query(Object.class).single();
     }
 
-    Optional<Row> latest(UUID bookingId) {
-        return jdbc.sql("select " + COLS + " from payments where booking_id = :b order by attempt desc limit 1")
-                .param("b", bookingId).query((rs, i) -> map(rs)).optional();
+    /** Mọi lần thử thanh toán của đơn, mới nhất trước. */
+    java.util.List<Row> attempts(UUID bookingId) {
+        return jdbc.sql("select " + COLS + " from payments where booking_id = :b order by attempt desc")
+                .param("b", bookingId).query((rs, i) -> map(rs)).list();
     }
 
     Optional<Row> byStatus(UUID bookingId, String status) {

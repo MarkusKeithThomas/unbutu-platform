@@ -75,10 +75,11 @@ public class PaymentService {
         }
         PaymentRepository.Row p = tx.execute(s -> {
             payments.lockBooking(bookingId);
-            if (payments.byStatus(bookingId, "SUCCEEDED").isPresent() || payments.byStatus(bookingId, "REFUNDED").isPresent()) {
+            var attempts = payments.attempts(bookingId);          // 1 câu đọc hết các lần thử, mới nhất trước (thường 0–1 dòng)
+            if (attempts.stream().anyMatch(r -> "SUCCEEDED".equals(r.status()) || "REFUNDED".equals(r.status()))) {
                 throw new PaymentException(HttpStatus.CONFLICT, "ALREADY_PAID", "Đơn hàng đã được thanh toán");
             }
-            var pending = payments.byStatus(bookingId, "PENDING");
+            var pending = attempts.stream().filter(r -> "PENDING".equals(r.status())).findFirst();
             if (pending.isPresent()) {
                 var cur = pending.get();
                 if (cur.amount() == amount && cur.method().equals(method) && cur.expireAt().isAfter(now)) {
@@ -86,7 +87,7 @@ public class PaymentService {
                 }
                 payments.failPending(cur.id(), "REPLACED");       // đổi phương thức / hết hạn → bỏ attempt cũ
             }
-            int attempt = payments.latest(bookingId).map(r -> r.attempt() + 1).orElse(1);
+            int attempt = attempts.isEmpty() ? 1 : attempts.getFirst().attempt() + 1;
             var row = new PaymentRepository.Row(UUID.randomUUID(), bookingId, bookingCode, attempt, bookingCode + "-" + attempt,
                     amount, method, "PENDING", expireAt, VNP_TIME.format(now), now);
             payments.insert(row);

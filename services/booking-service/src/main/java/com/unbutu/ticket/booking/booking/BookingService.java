@@ -15,6 +15,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -82,6 +83,7 @@ public class BookingService {
 
         // ---- 1. transaction ngắn ----
         UUID bookingId = UUID.randomUUID();
+        List<BookingRepository.ItemRow> lines = new ArrayList<>();
         BookingRepository.Row existing;
         try {
             existing = tx.execute(s -> {
@@ -101,7 +103,7 @@ public class BookingService {
                             "Mỗi tài khoản mua tối đa " + maxPerUserEvent + " vé cho một sự kiện",
                             Map.of("limit", maxPerUserEvent, "remaining", Math.max(0, maxPerUserEvent - already)));
                 }
-                List<BookingRepository.ItemRow> lines = price(bookingId, req.eventId(), items);
+                lines.addAll(price(bookingId, req.eventId(), items));
                 long subtotal = lines.stream().mapToLong(l -> l.unitPrice() * l.quantity()).sum();
                 long fee = feePerTicket * n;
                 bookings.insert(bookingId, userId, req.eventId(), n, subtotal, fee, subtotal + fee, idempotencyKey, hash,
@@ -133,7 +135,7 @@ public class BookingService {
         }
         // Hạn giữ thật do inventory quyết. UPDATE … RETURNING trả luôn đơn → khỏi đọc lại; rỗng = đơn vừa đổi trạng thái (khách huỷ).
         BookingView view = bookings.setExpiresAt(bookingId, r.expiresAt())
-                .map(row -> views(List.of(row)).getFirst())
+                .map(row -> view(row, lines, priceBook.event(row.eventId()).orElse(null)))   // dòng vé vừa ghi → khỏi đọc lại
                 .orElseGet(() -> get(userId, bookingId));
         return new CreateResult(view, true);
     }
@@ -154,15 +156,17 @@ public class BookingService {
      * bấm lại → cùng URL) → trả URL cổng. Hết hạn giữ → 409 HOLD_EXPIRED.
      */
     public BookingDtos.CheckoutResponse checkout(UUID userId, UUID bookingId, BookingDtos.CheckoutRequest req, String clientIp) {
-        var row = bookings.findOwned(bookingId, userId).orElseThrow(BookingException::notFound);
         var buyer = req.buyer();
         String phone = buyer.phone() == null || buyer.phone().isBlank() ? null : buyer.phone().strip();
-        if (!bookings.startPayment(bookingId, userId, buyer.name().strip(), buyer.email().strip(), phone, req.method())) {
-            if ("CONFIRMED".equals(row.status())) {
+        var started = bookings.startPayment(bookingId, userId, buyer.name().strip(), buyer.email().strip(), phone, req.method());
+        if (started.isEmpty()) {                               // chỉ khi không đổi được mới đọc đơn để biết vì sao
+            var current = bookings.findOwned(bookingId, userId).orElseThrow(BookingException::notFound);
+            if ("CONFIRMED".equals(current.status())) {
                 throw new BookingException(HttpStatus.CONFLICT, "ALREADY_PAID", "Đơn hàng đã được thanh toán");
             }
             throw new BookingException(HttpStatus.CONFLICT, "HOLD_EXPIRED", "Đơn đã hết thời gian giữ vé");
         }
+        var row = started.get();
         String url = payment.createPayment(bookingId, row.code(), row.total(), req.method(), row.expiresAt(), clientIp);
         return new BookingDtos.CheckoutResponse(url);
     }
@@ -218,16 +222,18 @@ public class BookingService {
         var items = bookings.items(rows.stream().map(BookingRepository.Row::id).toList());
         var events = priceBook.events(rows.stream().map(BookingRepository.Row::eventId).distinct().toList()).stream()
                 .collect(Collectors.toMap(PriceBook.EventInfo::eventId, Function.identity()));
-        return rows.stream().map(r -> {
-            var ev = events.get(r.eventId());
-            var lines = items.getOrDefault(r.id(), List.of()).stream()
-                    .map(i -> new Line(i.ticketTypeId(), i.name(), i.unitPrice(), i.quantity(), i.unitPrice() * i.quantity()))
-                    .toList();
-            return new BookingView(r.id(), r.code(), r.status(), r.cancelReason(),
-                    new EventView(r.eventId(), ev == null ? null : ev.title(), ev == null ? null : ev.venue(),
-                            ev == null ? null : ev.startsAt()),
-                    lines, r.ticketCount(), r.subtotal(), r.fee(), r.total(), r.expiresAt(), r.createdAt());
-        }).toList();
+        return rows.stream().map(r -> view(r, items.getOrDefault(r.id(), List.of()), events.get(r.eventId()))).toList();
+    }
+
+    private static BookingView view(BookingRepository.Row r, List<BookingRepository.ItemRow> items, PriceBook.EventInfo ev) {
+        var lines = items.stream()
+                .sorted(Comparator.comparingLong(BookingRepository.ItemRow::unitPrice).reversed())   // như thứ tự đọc từ DB
+                .map(i -> new Line(i.ticketTypeId(), i.name(), i.unitPrice(), i.quantity(), i.unitPrice() * i.quantity()))
+                .toList();
+        return new BookingView(r.id(), r.code(), r.status(), r.cancelReason(),
+                new EventView(r.eventId(), ev == null ? null : ev.title(), ev == null ? null : ev.venue(),
+                        ev == null ? null : ev.startsAt()),
+                lines, r.ticketCount(), r.subtotal(), r.fee(), r.total(), r.expiresAt(), r.createdAt());
     }
 
     private static String requestHash(UUID eventId, Map<UUID, Integer> items) {

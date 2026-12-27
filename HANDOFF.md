@@ -10,9 +10,9 @@
 ## Tiếp theo – tăng năng lực máy (`docs/tasks/capacity.md`)
 Prod đang chạy `4caeaf5`. Số đo: `docs/loadtest/2026-12-26-nang-luc-may.md` §9–11 (mua vé 25/giây, đo 3 lượt; lập kế hoạch với 20).
 Rà soát 27/12 (`docs/loadtest/2026-12-27-ra-soat-kien-truc.md`) đã tìm ra điểm nghẽn. Làm lần lượt, mỗi lần 1 thứ rồi đo lại:
-1. **CAP-12b** (chốt vé theo lô): code xong → Approve bản deploy mới nhất → đo lại purchase. CAP-12a xong: 30/giây.
-2. **CAP-11a**: release chỉ build + deploy service có thay đổi.
-3. **CAP-12b, 13, 14**: chốt vé theo lô, giữ vé trước, gộp SQL. CAP-13 cần người dùng đồng ý đổi hành vi (xem §3.2).
+1. **CAP-12b + 14** (chốt vé theo lô, gộp SQL): code xong → người dùng Approve bản deploy **mới nhất** → làm nóng rồi đo purchase tới 40/giây. CAP-12a xong: 30/giây.
+2. **CAP-11a**: đã merge (#100) → xem lần deploy đó có giữ nguyên service không đổi code không (identity phải giữ `4caeaf5`).
+3. **CAP-13** (giữ vé trước, ghi đơn một lần): cần người dùng đồng ý đổi hành vi (xem §3.2). Rồi CAP-6 (429 khi quá tải), CAP-11b/c, CAP-15.
 4. Cần người dùng chọn: nơi đặt SigNoz (CAP-8); Cloudflare hay Vercel (CAP-9).
 5. Prod có sự kiện công khai "Sự kiện thử tải (demo)" và các sự kiện ẩn "Load Test …" kèm ~15.700 đơn test: hỏi người dùng giữ hay dọn.
 

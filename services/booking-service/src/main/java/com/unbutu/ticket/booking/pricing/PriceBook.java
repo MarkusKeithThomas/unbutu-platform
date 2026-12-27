@@ -1,11 +1,18 @@
 package com.unbutu.ticket.booking.pricing;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -22,6 +29,11 @@ public class PriceBook {
     }
 
     private final JdbcClient jdbc;
+
+    // Đơn nào cũng cần giá + tên sự kiện nhưng chúng gần như không đổi → nhớ 5 s trong RAM. Bảng này vốn đã trễ so với catalog
+    // (đồng bộ qua Kafka); đổi giá / dừng bán có hiệu lực chậm thêm tối đa 5 s. Dừng bán còn được inventory kiểm lại lúc giữ vé.
+    private final Cache<UUID, Price> priceCache = Caffeine.newBuilder().expireAfterWrite(Duration.ofSeconds(5)).maximumSize(20_000).build();
+    private final Cache<UUID, EventInfo> eventCache = Caffeine.newBuilder().expireAfterWrite(Duration.ofSeconds(5)).maximumSize(5_000).build();
 
     void upsertPrice(UUID ticketTypeId, UUID eventId, String name, long price, String status, Instant version) {
         jdbc.sql("""
@@ -56,13 +68,27 @@ public class PriceBook {
 
     /** Giá hiện hành của các hạng vé (chưa xoá). Thiếu hạng nào → không có trong kết quả. */
     public List<Price> prices(Collection<UUID> ticketTypeIds) {
-        return jdbc.sql("""
+        return cached(priceCache, ticketTypeIds, Price::ticketTypeId, ids -> jdbc.sql("""
                         select ticket_type_id, event_id, name, price, status from ticket_type_prices
                         where ticket_type_id in (:ids) and not deleted""")
-                .param("ids", ticketTypeIds)
+                .param("ids", ids)
                 .query((rs, i) -> new Price(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3),
                         rs.getLong(4), rs.getString(5)))
-                .list();
+                .list());
+    }
+
+    /** Lấy từ RAM, thiếu cái nào mới đọc DB cái đó. Không nhớ kết quả "không có" → sự kiện mới tạo thấy được ngay. */
+    private static <V> List<V> cached(Cache<UUID, V> cache, Collection<UUID> ids, Function<V, UUID> key,
+                                      Function<Collection<UUID>, List<V>> load) {
+        List<V> found = new ArrayList<>(cache.getAllPresent(ids).values());
+        if (found.size() < Set.copyOf(ids).size()) {
+            var have = found.stream().map(key).collect(Collectors.toSet());
+            for (V v : load.apply(ids.stream().filter(id -> !have.contains(id)).distinct().toList())) {
+                cache.put(key.apply(v), v);
+                found.add(v);
+            }
+        }
+        return found;
     }
 
     public Optional<EventInfo> event(UUID eventId) {
@@ -73,10 +99,10 @@ public class PriceBook {
         if (eventIds.isEmpty()) {
             return List.of();
         }
-        return jdbc.sql("select event_id, title, venue, starts_at from event_info where event_id in (:ids)")
-                .param("ids", eventIds)
+        return cached(eventCache, eventIds, EventInfo::eventId, ids -> jdbc.sql("select event_id, title, venue, starts_at from event_info where event_id in (:ids)")
+                .param("ids", ids)
                 .query((rs, i) -> new EventInfo(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3),
                         rs.getTimestamp(4) == null ? null : rs.getTimestamp(4).toInstant()))
-                .list();
+                .list());
     }
 }

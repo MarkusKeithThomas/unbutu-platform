@@ -15,5 +15,6 @@ dependencies {
     implementation(libs.flyway.database.postgresql)
     implementation(libs.spring.boot.starter.kafka)
     implementation(libs.spring.boot.restclient)         // gọi inventory /internal/**
+    implementation(libs.caffeine)                       // nhớ giá + tên sự kiện vài giây (PriceBook)
     runtimeOnly(libs.postgresql)
 }
