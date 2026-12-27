@@ -243,6 +243,28 @@ Không deploy gì từ §13; các service vừa đổi đã qua ~7.000 lượt m
 - Ở bậc 40 Postgres (0,58–0,63 luồng) ngang booking; booking báo có luồng chờ kết nối DB (10/10).
 - Dữ liệu: 7.496 thanh toán = 7.496 đơn `CONFIRMED` = 7.496 vé = 7.496 lần chốt kho, đối chiếu theo từng mã đơn; 0 đọc trễ; không pod nào restart.
 
+## 15. Cùng code trên máy mạnh hơn (2026-12-27) [đo trên Mac + ước tính]
+**Đo:** bản compose riêng trên Mac M1 Pro, mỗi service 1 bản, giới hạn nhân bằng `cpuset`, k6 ở 2 nhân riêng, 20 giây mỗi bậc, ngân hàng giả lập.
+Không có SigNoz, trace, Tailscale. Tiêu chí như §11.
+
+| Nhân cho hệ thống | Lượt mua/giây PASS | p95 thao tác / có QR p95 | CPU dùng | CPU mỗi lượt |
+|---|---|---|---|---|
+| 4 | 150 (bậc cao nhất đã thử) | 22 ms / 0,6 s | 3,1/4 | 21 ms |
+| 8 | 250 | 39 ms / 0,7 s | 5,6/8 | 22 ms |
+
+- CPU mỗi lượt gần như không đổi (21–29 ms) từ 60 tới 250/giây → **tăng CPU thì năng lực tăng theo, chưa gặp chỗ nghẽn trong code**.
+- 8 nhân ở bậc 300 FAIL vì Docker chỉ có 4 GB RAM (swap, booking đứng một nhịp), CPU mới dùng 1,7 nhân → 250 chưa phải trần của 8 nhân.
+- Mức 2 nhân bỏ: máy ngủ giữa bài đo.
+
+**Ước tính cho AWS** = 24 ms × (Geekbench 6 đơn nhân M1 Pro ~2.400 ÷ Graviton4 ~1.910 [10]) × 1,2 cho trace + mạng ≈ 36 ms/lượt, chạy CPU tới 70%; sai số cỡ ±30%:
+8 vCPU ≈ 150, 16 ≈ 300, 32 ≈ 600, 64 ≈ 1.200 lượt/giây. Cùng công thức cho máy `unbutu` (PassMark 1.486 so với 3.795 [1][11]) ra ~34/giây, đo thật 36–40.
+
+**Trần không phụ thuộc số máy** (ước tính): Redis chạy lệnh trên 1 luồng, mỗi lượt ~0,32 ms → ~2.500 lượt/giây cho 1 sự kiện.
+Chạy nhiều bản mỗi service: không sửa code Java, nhưng phải đặt `KAFKA_GROUP_INSTANCE_ID` khác nhau cho từng bản (chart đang dùng chung 1 giá trị), tăng số partition và pool DB.
+
+**Bẫy khi dựng môi trường mới:** consumer khởi động trước khi topic đủ partition thì chỉ đọc 1/6 partition trong ~5 phút → vé không phát. Tạo topic trước khi bật service.
+Khởi động lại trong 60 giây không sửa được (static membership giữ phân công cũ).
+
 ## Nguồn
 1. https://www.cpubenchmark.net/cpu.php?id=2440
 2. https://opentelemetry.io/docs/languages/java/sampling/
@@ -253,3 +275,5 @@ Không deploy gì từ §13; các service vừa đổi đã qua ~7.000 lượt m
 7. https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/cache_filter
 8. https://openjdk.org/jeps/491
 9. https://docs.oracle.com/en/java/javase/21/gctuning/ergonomics1.html
+10. https://browser.geekbench.com/v6/cpu/7145387 (và các kết quả c7g/r8g cùng trang; số M1 Pro lấy từ kết quả MacBook Pro 2021)
+11. https://www.cpubenchmark.net/compare/4765vs4104vs4584vs4580/Intel-i5-1235U-vs-Apple-M1-8-3200-MHz-vs-Apple-M1-Pro-8-3200-MHz-vs-Apple-M1-Pro-10-3200-MHz
