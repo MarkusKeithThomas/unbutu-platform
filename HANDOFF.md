@@ -8,12 +8,11 @@
 Địa chỉ `ts.net` cũ đã tự chuyển sang Vercel. Còn lại: từ 2027-01-03 làm VER-3 (xoá pod `frontend`).
 
 ## Tiếp theo – tăng năng lực máy (`docs/tasks/capacity.md`)
-Prod đang chạy `4caeaf5`. Số đo: `docs/loadtest/2026-12-26-nang-luc-may.md` §9–10.
+Prod đang chạy `4caeaf5`. Số đo: `docs/loadtest/2026-12-26-nang-luc-may.md` §9–11 (mua vé 25/giây, đo 3 lượt; lập kế hoạch với 20).
 1. **CAP-11**: sau deploy, mua vé chưa tới 10/giây trong vài phút đầu → profile lúc nguội rồi mới chọn cách sửa.
-2. Đo lại purchase `10,15,20,25,30` một lượt lúc máy đã nóng (số 25/giây mới có 1 lượt).
-3. **CAP-6** (429 khi quá tải).
-4. Cần người dùng chọn: Cloudflare hay Vercel (CAP-9 – đường vào từ ngoài đang là chỗ nghẽn của browse), nơi đặt SigNoz (CAP-8).
-5. Prod có sự kiện công khai "Sự kiện thử tải (demo)" và các sự kiện ẩn "Load Test …" kèm ~8.900 đơn test: hỏi người dùng giữ hay dọn.
+2. **CAP-6** (429 khi quá tải).
+3. Cần người dùng chọn: Cloudflare hay Vercel (CAP-9 – đường vào từ ngoài đang là chỗ nghẽn của browse), nơi đặt SigNoz (CAP-8).
+4. Prod có sự kiện công khai "Sự kiện thử tải (demo)" và các sự kiện ẩn "Load Test …" kèm ~15.700 đơn test: hỏi người dùng giữ hay dọn.
 
 ## Kiểm sau deploy `a936642` (đã lên prod 2026-12-26)
 - SigNoz: `body CONTAINS 'NGHẼN'`, `log.logger = 'k8s.event'`, `requestId = 'ipn-…'` ra đủ payment → booking → inventory → notification.

@@ -9,6 +9,7 @@ Tiêu chí PASS: browse p95 < 300 ms; purchase p95 < 1.500 ms và có QR p95 < 5
 ## Đang mở
 ### Đợt 2 – code + tách tải nền
 - [ ] **CAP-11 · Sau deploy máy yếu nhiều phút** (ưu tiên 1): lượt mua vé đầu sau deploy chỉ đạt 3,7/giây ở bậc 10, lượt ba mới PASS 25/giây.
+  27/12: pod chạy không 12–18 phút vẫn FAIL ở 15/giây → chờ không đủ, phải có lượt mua chạy qua.
   Đo: profile JFR lúc nguội (local, giới hạn CPU như prod) để biết có đúng là JIT không. Hướng: Java 25 + AOT cache (Spring Boot hỗ trợ từ Java 25;
   muốn lợi cả lúc chạy thì training run phải giống tải thật), hoặc tự làm nóng trước khi pod nhận khách.
   Xong khi: trong 2 phút sau rollout, purchase 10/giây PASS.
@@ -36,10 +37,11 @@ Tiêu chí PASS: browse p95 < 300 ms; purchase p95 < 1.500 ms và có QR p95 < 5
 | 2026-12-26 | sau đợt 1 (CAP-0, `c76abdd`) | **500 rps** ² | **20/s** ² | 4/4 (purchase) | k6 trong server |
 | 2026-12-26 | CAP-5 + CAP-7 (#92, `31a4870`) | **1.500 rps** ² | **25/s** ² ³ | 4/4 (purchase) · 2,9/4 (browse) | k6 trong server |
 | 2026-12-27 | như trên, đo từ Mac qua HTTPS | **300 rps** (400–500 lúc đạt lúc không) | – | 1,8/4 | tailnet, Wi-Fi |
+| 2026-12-27 | đo lại purchase (`4caeaf5`) | – | **25/s** ² (2 lượt, có QR p95 ~4 s) | 4/4 | k6 trong server |
 
 ¹ Chỉ `GET /api/catalog/events`, chưa phải `browse` đủ 4 API.
 ² Không so được với các dòng "k6 từ Mac": không đi qua mạng và TLS.
-³ Chỉ 1 lượt đo, khi JVM đã nóng; hai lượt ngay sau deploy đều FAIL (CAP-11).
+³ 1 lượt đo, khi JVM đã nóng; hai lượt ngay sau deploy đều FAIL (CAP-11).
 
 ## Đã xong
 - 2026-12-26 · CAP-7 (một phần): đánh thức outbox sau commit, IPN giả lập gửi song song, bớt 1 query (#92). Có QR p95 ở 20/giây: 2,7 → 0,9 s.
