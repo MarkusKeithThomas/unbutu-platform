@@ -5,7 +5,7 @@ Task theo từng mảng: `docs/tasks/<mảng>.md` – **chỉ đọc mục "Đan
 
 ## Tóm tắt nhanh
 - Microservice Java Spring Boot, mỗi pod = 1 service, **k3s 1 node + Argo CD** trên 1 máy (`unbutu`, Ubuntu 24.04) từ 2026-11-29 (K8S-9, ADR-0010). Namespace `prod` (service), `infra` (Postgres/Redis/Redpanda/kafka-ui/otel). Kubeconfig Mac: `~/.kube/unbutu.yaml`.
-- Public: Vercel (UI) → `https://unbutu.tail3c11f4.ts.net` (Tailscale Funnel) → `http://10.43.100.20:80` (Service ClusterIP cố định `api-gateway-public` trên k3s).
+- Public: UI đang chuyển lên Vercel (`docs/tasks/frontend.md`; tới khi xong UI là pod `frontend` sau gateway) → `https://unbutu.tail3c11f4.ts.net` (Tailscale Funnel) → `http://10.43.100.20:80` (Service ClusterIP cố định `api-gateway-public` trên k3s).
 - Trạng thái + API đang có: `README.md`. Task theo mảng: `docs/tasks/`. Repo cấu hình prod `~/pro-ticket-workload`: AWS `038774852192`, `ap-southeast-1`.
 - Truy cập server: `ssh unbutu` = **máy chủ đặt tại nhà** (laptop HP ProBook 450 G2, i5-5200U 2 nhân/4 luồng, 12 GB RAM) qua Tailscale, có passwordless sudo. CPU là giới hạn chính: `docs/tasks/capacity.md`. Dùng `ssh -o BatchMode=yes unbutu '...'` cho lệnh không tương tác.
 

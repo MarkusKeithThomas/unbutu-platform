@@ -8,7 +8,7 @@
 
 ## 1. Tổng quan
 
-Hệ thống microservice Java Spring Boot, **mỗi container = 1 service**, chạy trên **một máy chủ tự host tại nhà** (`unbutu`). Các service giao tiếp nội bộ qua DNS theo tên service (giống Kubernetes Service/ClusterIP). Chỉ duy nhất API Gateway được mở ra Internet qua **Tailscale Funnel**. Frontend host trên **Vercel**.
+Hệ thống microservice Java Spring Boot, **mỗi container = 1 service**, chạy trên **một máy chủ tự host tại nhà** (`unbutu`). Các service giao tiếp nội bộ qua DNS theo tên service (giống Kubernetes Service/ClusterIP). Chỉ duy nhất API Gateway được mở ra Internet qua **Tailscale Funnel**. Frontend: **đang chuyển lên Vercel** (`docs/tasks/frontend.md`); tới khi xong, UI vẫn do pod `frontend` (nginx) sau gateway phục vụ ở địa chỉ Funnel.
 
 ```
 User (trình duyệt)
@@ -135,7 +135,7 @@ Tailnet  ─▶ tailscale serve :10443 ─▶ 10.43.100.10:80 (Argo CD UI, Clust
 | `rabbitmq` | Event bất đồng bộ giữa service | | nội bộ |
 | `signoz` / `clickhouse` / `otel-collector` | Log, metrics, trace, alert (ADR-0006) | | project `observability` |
 | `kafka-ui` | Xem topic/message/consumer lag/DLT của Redpanda – **chỉ đọc** (ADR-0008) | | project `prod`, tailnet `:9443` |
-| `frontend` | UI trên Vercel – framework chưa chốt (đề xuất React + Vite) | | không chạy trên unbutu |
+| `frontend` | UI React + Vite (khách + `/admin`) | | pod nginx trên unbutu; đang chuyển lên Vercel (VER-1) |
 
 Thư viện dùng chung: `libs/platform-starter` (requestId, ECS log, Problem Details, RestClient), `libs/event-contracts` (schema event).
 Chi tiết từng service: `services/<tên>/README.md`.
@@ -259,7 +259,7 @@ unbutu-platform/
 │   ├── booking-service/
 │   ├── payment-service/
 │   └── notification-service/
-├── frontend/                   # vercel.json (rewrite /api/* → ts.net); framework chưa chốt
+├── frontend/                   # React + Vite; vercel.json (rewrite /api/* → ts.net)
 ├── deploy/
 │   ├── docker/service.Dockerfile  # 1 Dockerfile dùng chung (layered jar, không chạy root)
 │   ├── postgres/init/          # tạo database cho từng service

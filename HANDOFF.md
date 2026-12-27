@@ -3,7 +3,10 @@
 > Chỉ ghi việc tiếp theo. Cuối mỗi phiên **viết đè** file này. Không chép task đã xong.
 > Chi tiết task: `docs/tasks/<mảng>.md` (chỉ đọc mục "Đang mở"). Cập nhật: 2026-12-27.
 
-## Làm ngay – tăng năng lực máy (`docs/tasks/capacity.md`)
+## Làm ngay – giao diện lên Vercel (`docs/tasks/frontend.md`)
+VER-1: chờ người dùng `vercel login` trên Mac → deploy bản thử từ nhánh `feat/frontend-vercel`, kiểm đăng nhập + mua vé → mới merge PR.
+
+## Tiếp theo – tăng năng lực máy (`docs/tasks/capacity.md`)
 Prod đang chạy `31a4870`. Số đo: `docs/loadtest/2026-12-26-nang-luc-may.md` §9.
 1. **CAP-11**: sau deploy, mua vé chưa tới 10/giây trong vài phút đầu → profile lúc nguội rồi mới chọn cách sửa.
 2. Đo lại purchase `10,15,20,25,30` một lượt lúc máy đã nóng (số 25/giây mới có 1 lượt).
