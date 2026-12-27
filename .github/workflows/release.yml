@@ -2,9 +2,10 @@
 #   1. images: build image ĐÚNG MỘT LẦN cho commit đó, push GHCR, xuất images.env (image THEO DIGEST);
 #   2. deploy: chờ người duyệt (environment production) → ghi digest vào repo GitOps pro-ticket-workload
 #      (prod/k8s/apps/<svc>.yaml, helm.valuesObject) → Argo CD (root, sync-wave) rollout lần lượt: identity+catalog →
-#      inventory+payment → booking+notification → loadtest+frontend → api-gateway → job chờ gateway báo đúng SHA qua Internet.
+#      inventory+payment → booking+notification → loadtest → api-gateway → job chờ gateway báo đúng SHA qua Internet.
 # Runner KHÔNG vào server/cluster: chỉ có deploy key ghi đúng repo GitOps. Rollback: `git revert` commit `deploy(prod): …`
 # ở pro-ticket-workload (Argo tự lùi), hoặc Argo UI → History and Rollback. Nguyên tắc: ARCHITECTURE.md §6.2.
+# Giao diện KHÔNG ở đây: Vercel tự build + deploy; pod `frontend` trên k3s là bản dự phòng, đứng yên ở digest cuối.
 name: Release
 
 on:
@@ -70,13 +71,6 @@ jobs:
             var="$(echo "$svc" | tr 'a-z-' 'A-Z_')_IMAGE"                                  # catalog-service → CATALOG_SERVICE_IMAGE
             echo "$var=$digest_ref" >> images.env
           done
-          # UI (Dockerfile riêng, context frontend/)
-          image="ghcr.io/$owner/frontend"
-          echo "::group::frontend"
-          docker build -t "$image:$SHA" frontend
-          docker push "$image:$SHA"
-          echo "FRONTEND_IMAGE=$(docker inspect --format '{{index .RepoDigests 0}}' "$image:$SHA")" >> images.env
-          echo "::endgroup::"
           echo "APP_VERSION=${SHA::7}" >> images.env
           echo "GIT_SHA=$SHA" >> images.env
           {
