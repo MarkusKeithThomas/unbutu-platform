@@ -2,7 +2,10 @@ package com.unbutu.ticket.inventory.stock;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -49,6 +52,26 @@ public class StockLedger {
     public boolean isCommitted(UUID reservationId) {
         return jdbc.sql("select 1 from commits where reservation_id = :r").param("r", reservationId)
                 .query(Integer.class).optional().isPresent();
+    }
+
+    /** Đơn nào trong số này đã chốt rồi. */
+    public Set<UUID> committed(Collection<UUID> reservationIds) {
+        return new HashSet<>(jdbc.sql("select reservation_id from commits where reservation_id in (:ids)")
+                .param("ids", reservationIds).query(UUID.class).list());
+    }
+
+    public record Commit(UUID reservationId, UUID eventId, boolean late) {
+    }
+
+    /** Ghi cả lô bằng 1 câu; có đơn đã chốt → DuplicateKeyException cho cả lô. */
+    public void recordCommits(List<Commit> commits) {
+        jdbc.sql("""
+                        insert into commits (reservation_id, event_id, late)
+                        select * from unnest(cast(:r as uuid[]), cast(:e as uuid[]), cast(:late as boolean[]))""")
+                .param("r", commits.stream().map(c -> c.reservationId().toString()).toArray(String[]::new))
+                .param("e", commits.stream().map(c -> c.eventId().toString()).toArray(String[]::new))
+                .param("late", commits.stream().map(c -> Boolean.toString(c.late())).toArray(String[]::new))
+                .update();
     }
 
     public void recordCommit(UUID reservationId, UUID eventId, boolean late) {

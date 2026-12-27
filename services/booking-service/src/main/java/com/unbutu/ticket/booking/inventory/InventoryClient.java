@@ -2,7 +2,10 @@ package com.unbutu.ticket.booking.inventory;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -82,6 +85,28 @@ public class InventoryClient {
                     });
         } catch (RestClientException e) {
             throw new UnavailableException("không gọi được inventory (commit): " + e.getMessage(), e);
+        }
+    }
+
+    public record CommitRequest(UUID eventId, UUID reservationId, Map<UUID, Integer> items) {
+    }
+
+    /** Chốt vé nhiều đơn trong 1 lần gọi. Trả mã các đơn đã chốt; đơn vắng mặt = không còn đủ vé. */
+    public Set<UUID> commitAll(List<CommitRequest> batch) {
+        var body = Map.of("reservations", batch.stream().map(c -> Map.of("eventId", c.eventId(), "reservationId", c.reservationId(),
+                "items", c.items().entrySet().stream()
+                        .map(e -> Map.of("ticketTypeId", e.getKey(), "quantity", e.getValue())).toList())).toList());
+        try {
+            JsonNode json = http.post().uri("/internal/reservations/commit-batch").body(body).retrieve().body(JsonNode.class);
+            Set<UUID> committed = new HashSet<>();
+            json.path("results").forEach(r -> {
+                if ("COMMITTED".equals(r.path("status").asString())) {
+                    committed.add(UUID.fromString(r.path("reservationId").asString()));
+                }
+            });
+            return committed;
+        } catch (RestClientException e) {
+            throw new UnavailableException("không gọi được inventory (commit-batch): " + e.getMessage(), e);
         }
     }
 

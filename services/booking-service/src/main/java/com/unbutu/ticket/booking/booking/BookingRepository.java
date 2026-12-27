@@ -107,8 +107,8 @@ class BookingRepository {
                 .list().stream().collect(Collectors.groupingBy(ItemRow::bookingId));
     }
 
-    Optional<Row> findById(UUID id) {
-        return jdbc.sql("select " + COLS + " from bookings where id = :id").param("id", id).query((rs, i) -> map(rs)).optional();
+    List<Row> findByIds(Collection<UUID> ids) {
+        return jdbc.sql("select " + COLS + " from bookings where id in (:ids)").param("ids", ids).query((rs, i) -> map(rs)).list();
     }
 
     /** Bước 2 → cổng: lưu người mua + phương thức, PENDING → AWAITING_PAYMENT (bấm lại khi đang chờ: cập nhật). Còn hạn mới được. */
@@ -127,27 +127,24 @@ class BookingRepository {
                 .param("id", id).update();
     }
 
-    /** Đã thu tiền + đã chốt vé ở inventory. Nhận cả đơn đã EXPIRED/CANCELLED (trả muộn mà vẫn còn vé). */
-    boolean confirm(UUID id) {
-        return jdbc.sql("""
-                        update bookings set status = 'CONFIRMED', confirmed_at = now(), updated_at = now()
-                        where id = :id and status in ('PENDING', 'AWAITING_PAYMENT', 'EXPIRED', 'CANCELLED')""")
-                .param("id", id).update() == 1;
-    }
-
     record ConfirmedRow(UUID id, String code, UUID userId, UUID eventId, String eventTitle, String venue, Instant startsAt,
                         String buyerName, String buyerEmail, String buyerPhone, long total, String paymentMethod,
                         Instant confirmedAt) {
     }
 
-    /** Dữ liệu cho event booking.confirmed: đơn + người mua + sự kiện (bảng event_info sao chép từ catalog). */
-    Optional<ConfirmedRow> confirmedRow(UUID id) {
+    /**
+     * → CONFIRMED, trả về đúng những đơn vừa đổi trạng thái (đơn đã xác nhận từ trước không nằm trong kết quả).
+     * EXPIRED/CANCELLED vẫn xác nhận được: khách trả tiền muộn nhưng inventory đã giành lại được vé.
+     */
+    List<ConfirmedRow> confirm(Collection<UUID> ids) {
         return jdbc.sql("""
-                        select b.id, b.code, b.user_id, b.event_id, e.title, e.venue, e.starts_at,
-                               b.buyer_name, b.buyer_email, b.buyer_phone, b.total, b.payment_method, b.confirmed_at
-                        from bookings b left join event_info e on e.event_id = b.event_id
-                        where b.id = :id and b.status = 'CONFIRMED'""")
-                .param("id", id)
+                        with b as (
+                            update bookings set status = 'CONFIRMED', confirmed_at = now(), updated_at = now()
+                            where id in (:ids) and status in ('PENDING', 'AWAITING_PAYMENT', 'EXPIRED', 'CANCELLED')
+                            returning id, code, user_id, event_id, buyer_name, buyer_email, buyer_phone, total,
+                                      payment_method, confirmed_at)
+                        select b.*, e.title, e.venue, e.starts_at from b left join event_info e on e.event_id = b.event_id""")
+                .param("ids", ids)
                 .query((rs, i) -> {
                     var startsAt = rs.getTimestamp("starts_at");
                     return new ConfirmedRow(rs.getObject("id", UUID.class), rs.getString("code"),
@@ -156,7 +153,7 @@ class BookingRepository {
                             rs.getString("buyer_name"), rs.getString("buyer_email"), rs.getString("buyer_phone"),
                             rs.getLong("total"), rs.getString("payment_method"), rs.getTimestamp("confirmed_at").toInstant());
                 })
-                .optional();
+                .list();
     }
 
     void refundPending(UUID id, String reason) {

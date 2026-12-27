@@ -1,7 +1,7 @@
 # Task – phục vụ tải tối đa trên máy `unbutu` (CAP)
 
 Mục tiêu: **browse 1.000+ rps, purchase 25+ lượt/giây** trên đúng laptop hiện có, công nghệ gần production công ty.
-Hiện tại: 1.500 rps / 25 lượt/giây đo trong server; 300 rps đo từ ngoài qua HTTPS. Số đo, cách tính, nguồn: `docs/loadtest/2026-12-26-nang-luc-may.md`.
+Hiện tại: 1.500 rps / 30 lượt/giây (máy đã nóng) đo trong server; 300 rps đo từ ngoài qua HTTPS. Số đo, cách tính, nguồn: `docs/loadtest/2026-12-26-nang-luc-may.md`.
 
 Quy tắc: **mỗi lần chỉ đổi 1 thứ → đo lại đúng 2 kịch bản → ghi 1 dòng vào bảng "Kết quả"**. Không tăng ≥ 10% thì lùi lại.
 Tiêu chí PASS: browse p95 < 300 ms; purchase p95 < 1.500 ms và có QR p95 < 5 s; lỗi < 1%; bỏ lượt < 5%.
@@ -11,7 +11,7 @@ Bằng chứng + thiết kế từng mục: `docs/loadtest/2026-12-27-ra-soat-ki
 
 ### Đợt 2 – luồng mua vé + độ nóng của máy
 - [ ] **CAP-12 · Chốt vé sau thanh toán không dồn hàng** (ưu tiên 1): chặng booking đọc `payment.result.v1` chiếm phần lớn thời gian chờ ở ≥ 25/giây.
-  a) `KAFKA_PAYMENT_CONCURRENCY` 3 → 6 (chỉ cấu hình). b) listener theo lô + `commit-batch` ở inventory.
+  a) ✔ 2026-12-27: `KAFKA_PAYMENT_CONCURRENCY` 3 → 6, 25/giây có QR p95 0,6–0,7 s. b) listener theo lô + `commit-batch` ở inventory: code xong, chờ deploy + đo.
   Xong khi: 25/giây có QR p95 < 2 s, 2 lượt liền.
 - [ ] **CAP-11 · Sau deploy máy yếu** – nguyên nhân đã đo: JIT chiếm 57–65% CPU của service backend, và release nào cũng khởi động lại cả 8 service.
   a) chỉ deploy service có thay đổi (2026-12-27: code xong, chờ thấy đúng ở lần deploy thật). b) tự làm nóng trước khi nhận khách. c) Java 25 + AOT cache.
@@ -45,9 +45,11 @@ Bằng chứng + thiết kế từng mục: `docs/loadtest/2026-12-27-ra-soat-ki
 | 2026-12-26 | CAP-5 + CAP-7 (#92, `31a4870`) | **1.500 rps** ² | **25/s** ² ³ | 4/4 (purchase) · 2,9/4 (browse) | k6 trong server |
 | 2026-12-27 | như trên, đo từ Mac qua HTTPS | **300 rps** (400–500 lúc đạt lúc không) | – | 1,8/4 | tailnet, Wi-Fi |
 | 2026-12-27 | đo lại purchase (`4caeaf5`) | – | **25/s** ² (2 lượt, có QR p95 ~4 s) | 4/4 | k6 trong server |
+| 2026-12-27 | CAP-12a: 6 luồng chốt vé | – | **30/s** ² ⁴ (2 lượt, có QR p95 1,0–1,5 s; chưa thử cao hơn) | 3,8/4 | k6 trong server |
 
 ¹ Chỉ `GET /api/catalog/events`, chưa phải `browse` đủ 4 API.
 ² Không so được với các dòng "k6 từ Mac": không đi qua mạng và TLS.
+⁴ Các service khác cũng nóng hơn lần đo trước → chưa tách được phần do 6 luồng.
 ³ 1 lượt đo, khi JVM đã nóng; hai lượt ngay sau deploy đều FAIL (CAP-11).
 
 ## Đã xong

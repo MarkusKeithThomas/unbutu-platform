@@ -35,6 +35,8 @@ public class StockStore {
     private static final RedisScript<Long> RELEASE = script("release", Long.class);
     @SuppressWarnings("rawtypes")
     private static final RedisScript<List> COMMIT = script("commit", List.class);
+    @SuppressWarnings("rawtypes")
+    private static final RedisScript<List> COMMIT_BATCH = script("commit_batch", List.class);
     private static final RedisScript<Long> COMPENSATE = script("compensate", Long.class);
     private static final RedisScript<Long> INIT_EVENT = script("init_event", Long.class);
     private static final RedisScript<String> UPSERT_TYPE = script("upsert_type", String.class);
@@ -104,6 +106,36 @@ public class StockStore {
         List<?> r = redis.execute(COMMIT, List.of(keys.avail(), keys.hold(reservationId), keys.holds()), args.toArray());
         String outcome = (String) r.getFirst();
         return new CommitResult(outcome, r.size() > 1 ? UUID.fromString((String) r.get(1)) : null);
+    }
+
+    /** 1 đơn trong lô chốt vé. */
+    public record CommitItem(UUID reservationId, Map<UUID, Integer> items) {
+    }
+
+    /** Như {@link #commit} cho nhiều đơn của 1 sự kiện trong 1 lượt gọi Redis; kết quả theo đúng thứ tự {@code batch}. */
+    public List<CommitResult> commitAll(UUID eventId, List<CommitItem> batch) {
+        ensureReady(eventId);
+        var keys = new StockKeys(eventId);
+        List<String> k = new ArrayList<>(batch.size() + 2);
+        k.add(keys.avail());
+        k.add(keys.holds());
+        List<String> args = new ArrayList<>();
+        for (var c : batch) {
+            k.add(keys.hold(c.reservationId()));
+            args.add(c.reservationId().toString());
+            args.add(Integer.toString(c.items().size()));
+            c.items().forEach((tt, q) -> {
+                args.add(tt.toString());
+                args.add(Integer.toString(q));
+            });
+        }
+        List<?> r = redis.execute(COMMIT_BATCH, k, args.toArray());
+        List<CommitResult> out = new ArrayList<>(batch.size());
+        for (int i = 0; i < batch.size(); i++) {
+            String shortOf = (String) r.get(2 * i + 1);
+            out.add(new CommitResult((String) r.get(2 * i), shortOf.isEmpty() ? null : UUID.fromString(shortOf)));
+        }
+        return out;
     }
 
     /** Trả lại số Redis đã trừ khi sổ cái từ chối chốt. */

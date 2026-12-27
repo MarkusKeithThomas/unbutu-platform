@@ -3,9 +3,15 @@ package com.unbutu.ticket.booking.payment;
 import com.unbutu.ticket.booking.booking.BookingQueries;
 import com.unbutu.ticket.booking.inventory.InventoryClient;
 import com.unbutu.ticket.events.payment.PaymentEvents;
+import com.unbutu.ticket.platform.RequestIdFilter;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 
 /**
@@ -23,9 +29,40 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class SettlementService {
 
+    private static final Set<String> CLOSED = Set.of("CONFIRMED", "REFUND_PENDING", "REFUNDED");
+
     private final BookingQueries bookings;
     private final InventoryClient inventory;
     private final PaymentClient payment;
+
+    /** 1 kết quả SUCCEEDED trong lô; {@code requestId} của lần thanh toán. */
+    public record Paid(PaymentEvents.PaymentResult result, String requestId) {
+    }
+
+    /**
+     * Đường nhanh cho cả lô: 1 lần đọc đơn, 1 lần gọi inventory, 1 transaction xác nhận. Chỉ xử lý đơn bình thường và trả về
+     * mã các đơn ĐÃ XONG; mọi trường hợp khác (event lặp, sai tiền, hết vé, đơn lạ) để {@link #onResult} xử lý từng đơn.
+     */
+    public Set<UUID> settleAll(Map<UUID, Paid> paid) {
+        var ready = bookings.snapshots(paid.keySet()).values().stream()
+                .filter(b -> !CLOSED.contains(b.status()) && b.total() == paid.get(b.id()).result().amount())
+                .toList();
+        if (ready.isEmpty()) {
+            return Set.of();
+        }
+        var committed = inventory.commitAll(ready.stream()
+                .map(b -> new InventoryClient.CommitRequest(b.eventId(), b.id(), b.items())).toList());
+        var ok = ready.stream().filter(b -> committed.contains(b.id())).toList();
+        if (ok.isEmpty()) {
+            return Set.of();
+        }
+        Map<UUID, String> requestIds = new HashMap<>();
+        paid.forEach((id, p) -> requestIds.put(id, p.requestId()));
+        var confirmed = bookings.confirm(ok, requestIds);
+        log.info("CONFIRMED {} đơn: {}", confirmed.size(),
+                ok.stream().filter(b -> confirmed.contains(b.id())).map(BookingQueries.Snapshot::code).toList());
+        return confirmed;
+    }
 
     public void onResult(String type, PaymentEvents.PaymentResult r) {
         switch (type) {
@@ -61,8 +98,9 @@ public class SettlementService {
             return;
         }
         // Lỗi mạng tới inventory → exception → consumer retry (DefaultErrorHandler backoff), không mất tiền của khách.
+        String requestId = MDC.get(RequestIdFilter.MDC_KEY);
         if (inventory.commit(b.eventId(), b.id(), b.items())) {
-            bookings.confirm(b.id());
+            bookings.confirm(List.of(b), requestId == null ? Map.of() : Map.of(b.id(), requestId));
             log.info("Đơn {} CONFIRMED ({} đ, {} vé)", b.code(), b.total(), b.ticketCount());
         } else {
             log.warn("Đơn {} đã trả tiền nhưng không còn đủ vé (trả muộn) – hoàn tiền", b.code());
