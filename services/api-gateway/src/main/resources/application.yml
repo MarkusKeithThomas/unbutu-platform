@@ -59,6 +59,56 @@ spring:
               uri: ${services.loadtest.url}
               predicates:
                 - Path=/api/loadtest/**
+            # Phiên bản đang chạy của từng service (/actuator/info): job Deploy chờ rollout, người vận hành xem nhanh.
+            - id: version-identity
+              uri: ${services.identity.url}
+              predicates:
+                - Method=GET
+                - Path=/api/versions/identity
+              filters:
+                - SetPath=/actuator/info
+            - id: version-catalog
+              uri: ${services.catalog.url}
+              predicates:
+                - Method=GET
+                - Path=/api/versions/catalog
+              filters:
+                - SetPath=/actuator/info
+            - id: version-inventory
+              uri: ${services.inventory.url}
+              predicates:
+                - Method=GET
+                - Path=/api/versions/inventory
+              filters:
+                - SetPath=/actuator/info
+            - id: version-payment
+              uri: ${services.payment.url}
+              predicates:
+                - Method=GET
+                - Path=/api/versions/payment
+              filters:
+                - SetPath=/actuator/info
+            - id: version-booking
+              uri: ${services.booking.url}
+              predicates:
+                - Method=GET
+                - Path=/api/versions/booking
+              filters:
+                - SetPath=/actuator/info
+            - id: version-notification
+              uri: ${services.notification.url}
+              predicates:
+                - Method=GET
+                - Path=/api/versions/notification
+              filters:
+                - SetPath=/actuator/info
+            - id: version-loadtest
+              uri: ${services.loadtest.url}
+              predicates:
+                - Method=GET
+                - Path=/api/versions/loadtest
+              filters:
+                - SetPath=/actuator/info
             # UI (SPA, nginx): mọi path còn lại. order lớn → xét SAU các route /api/** ở trên.
             - id: frontend
               uri: ${services.frontend.url}
