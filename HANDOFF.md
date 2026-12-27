@@ -5,11 +5,10 @@
 
 ## Làm ngay – giao diện trên Vercel (`docs/tasks/frontend.md`)
 Đã chạy + tự deploy: https://unbutu-tickethub.vercel.app (chỉ dùng gói Hobby miễn phí).
-1. VER-5: người dùng Approve deploy có `UiRedirectWebFilter` → merge PR `UI_REDIRECT_URL` ở pro-ticket-workload → kiểm 302 + mua thử.
-2. VER-4: đo lại CPU máy khi khách vào qua Vercel.
+Địa chỉ `ts.net` cũ đã tự chuyển sang Vercel. Còn lại: từ 2027-01-03 làm VER-3 (xoá pod `frontend`).
 
 ## Tiếp theo – tăng năng lực máy (`docs/tasks/capacity.md`)
-Prod đang chạy `31a4870`. Số đo: `docs/loadtest/2026-12-26-nang-luc-may.md` §9.
+Prod đang chạy `4caeaf5`. Số đo: `docs/loadtest/2026-12-26-nang-luc-may.md` §9–10.
 1. **CAP-11**: sau deploy, mua vé chưa tới 10/giây trong vài phút đầu → profile lúc nguội rồi mới chọn cách sửa.
 2. Đo lại purchase `10,15,20,25,30` một lượt lúc máy đã nóng (số 25/giây mới có 1 lượt).
 3. **CAP-6** (429 khi quá tải).
@@ -21,8 +20,7 @@ Prod đang chạy `31a4870`. Số đo: `docs/loadtest/2026-12-26-nang-luc-may.md
 - `/admin/orders`, `/admin/payments` (ADM-2/3), giao diện `/admin/loadtest` + "Ẩn khỏi khách": người dùng xem trên trình duyệt.
 
 ## Song song / sau
-- K8S-10: **backup Postgres chạy lần cuối ~24 ngày trước** (xem 2026-12-26) → sáng 27/12 kiểm Job 02:00 đã chạy (`kubectl -n infra get cronjob,jobs`);
-  chưa có cảnh báo khi fail; dashboard SigNoz → pod metrics.
+- K8S-10: backup Postgres 02:00 ngày 27/12 đã chạy xong (Job Complete, 11 giây); chưa có cảnh báo khi fail; dashboard SigNoz → pod metrics.
 - TIX-2: check-in, email vé, `booking.refunded` → VOID (`docs/tasks/catalog.md`). Admin: vé QR trong chi tiết đơn, ADM-5 (`docs/tasks/admin.md`).
 - Flash-sale kho nhỏ kiểm oversell; LT-E k6 → SigNoz (`docs/tasks/loadtest.md`).
 

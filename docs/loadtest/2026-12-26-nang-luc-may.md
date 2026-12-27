@@ -146,6 +146,27 @@ Kết quả dao động trong khi máy còn hơn nửa CPU → nghẽn ở đư�
 **Kiểm dữ liệu:** 8.861 thanh toán thành công = 8.861 đơn `CONFIRMED`; đơn nào cũng có vé; outbox không còn event chưa gửi.
 **Lúc rollout #92:** 2/96 request dò bị mất kết nối (23:40:39 và 23:40:44, trước khi gateway được thay) – chưa rõ do máy bận hay do mạng.
 
+## 10. Đo sau khi giao diện lên Vercel (`4caeaf5`, 2026-12-27) [đo]
+**Mở trang** (HTML + JS + CSS, khoảng 16 giây, từ Mac; lượt "Vercel" gọi thêm `/api/catalog/events`, chạy ngay sau deploy)
+
+| CPU (máy có 4 luồng) | Từ máy, 10 lượt/giây | Qua Vercel, 10,7 lượt/giây |
+|---|---|---|
+| Cả máy, phần tăng thêm | +0,56 | không thấy tăng (rảnh 1,15 → 0,95, dao động sau deploy) |
+| `tailscaled` | 0,47 | 0,01 |
+| gateway | 0,14 | 0,10 (lúc rảnh 0,03) |
+
+**`browse` từ Mac qua HTTPS (tailnet), 15 giây/bậc**
+
+| rps | ~2 phút sau deploy | Lượt sau, đã nóng |
+|---|---|---|
+| 300 | PASS, p95 420 ms | PASS, p95 280 ms |
+| 400 | FAIL, đạt 392, p95 904 ms | PASS, đạt 397, p95 191 ms |
+| 500 | FAIL, đạt 479, p95 1.510 ms | PASS, đạt 492, p95 576 ms |
+
+Lượt đã nóng: CPU máy còn rảnh 44–73%. Đêm trước 400–500 rps cũng lúc đạt lúc không, nên **chưa kết luận được là nhanh hơn**.
+**Purchase: chưa đo lại** (không có thay đổi nào ở luồng mua vé). Mua thử 1 vé ngay sau deploy: giữ vé 2,8 giây, có QR sau 3,6 giây (CAP-11).
+**Lúc rollout:** 432/432 request dò thành công.
+
 ## Nguồn
 1. https://www.cpubenchmark.net/cpu.php?id=2440
 2. https://opentelemetry.io/docs/languages/java/sampling/
