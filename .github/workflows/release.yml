@@ -2,7 +2,8 @@
 #   1. images: build image ĐÚNG MỘT LẦN cho commit đó, push GHCR, xuất images.env (image THEO DIGEST);
 #   2. deploy: chờ người duyệt (environment production) → ghi digest vào repo GitOps pro-ticket-workload
 #      (prod/k8s/apps/<svc>.yaml, helm.valuesObject) → Argo CD (root, sync-wave) rollout lần lượt: identity+catalog →
-#      inventory+payment → booking+notification → loadtest → api-gateway → job chờ gateway báo đúng SHA qua Internet.
+#      inventory+payment → booking+notification → loadtest → api-gateway → job chờ từng service báo đúng SHA qua Internet.
+#      Chỉ service có đổi code so với bản đang chạy mới được deploy; service khác không khởi động lại.
 # Runner KHÔNG vào server/cluster: chỉ có deploy key ghi đúng repo GitOps. Rollback: `git revert` commit `deploy(prod): …`
 # ở pro-ticket-workload (Argo tự lùi), hoặc Argo UI → History and Rollback. Nguyên tắc: ARCHITECTURE.md §6.2.
 # Giao diện KHÔNG ở đây: Vercel tự build + deploy; pod `frontend` trên k3s là bản dự phòng, đứng yên ở digest cuối.
@@ -117,8 +118,20 @@ jobs:
           ssh-key: ${{ secrets.GITOPS_DEPLOY_KEY }}
           path: gitops
 
+      # Đủ lịch sử: so code của commit này với bản ĐANG CHẠY của từng service (appVersion trong GitOps).
+      - name: Lấy code + lịch sử
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0
+          path: platform
+
+      # Service không đổi code → giữ nguyên bản đang chạy, không khởi động lại (CAP-11a). So với appVersion, không so với
+      # commit liền trước: release bị bỏ qua, deploy hỏng giữa chừng hay rollback vẫn tính đúng. Cần deploy lại tất cả
+      # (vd. vá image nền): sửa deploy/docker/service.Dockerfile.
       # Digest ở spec Application (không ở values/) → chỉ root thấy thay đổi → áp theo sync-wave, chờ wave trước Healthy.
       - name: Ghi digest vào GitOps (Argo CD tự rollout theo wave)
+        id: gitops
         env:
           ACTOR: ${{ github.actor }}
         run: |
@@ -127,17 +140,33 @@ jobs:
           [[ -n $version ]] || { echo "::error::images.env thiếu APP_VERSION"; exit 1; }
           cd gitops
           changed=()
+          kept=()
           while IFS= read -r line; do
             [[ $line =~ ^[A-Z][A-Z0-9_]*_IMAGE=(ghcr\.io/markuskeiththomas/([a-z0-9-]+))@(sha256:[0-9a-f]{64})$ ]] || continue
             repo=${BASH_REMATCH[1]} svc=${BASH_REMATCH[2]} digest=${BASH_REMATCH[3]}
             app=prod/k8s/apps/$svc.yaml values=prod/k8s/values/$svc.yaml
             [[ -f $app && -f $values ]] || { echo "::error::$svc chưa có $app / $values trên k8s"; exit 1; }
             [[ $(yq '.image.repository' "$values") == "$repo" ]] || { echo "::error::$values: image.repository khác $repo"; exit 1; }
+            current=$(yq '.spec.sources[0].helm.valuesObject.appVersion // ""' "$app")
+            mapfile -t paths < <(../platform/deploy/scripts/service-paths.sh "$svc")
+            (( ${#paths[@]} > 0 )) || { echo "::error::không tính được đường dẫn của $svc"; exit 1; }
+            if git -C ../platform cat-file -e "$current^{commit}" 2>/dev/null \
+               && git -C ../platform diff --quiet "$current" "$SHA" -- "${paths[@]}"; then
+              kept+=("$svc@$current")
+              continue
+            fi
             D=$digest V=$version yq -i '.spec.sources[0].helm.valuesObject.image.digest = strenv(D) |
                                         .spec.sources[0].helm.valuesObject.appVersion = strenv(V)' "$app"
             git diff --quiet -- "$app" || changed+=("$svc")
           done < ../images.env
-          if (( ${#changed[@]} == 0 )); then echo "Không có digest nào đổi"; exit 0; fi
+          echo "changed=${changed[*]}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### GitOps"
+            echo "Deploy \`${SHA::7}\`: ${changed[*]:-không có}"
+            echo
+            echo "Giữ nguyên: ${kept[*]:-không có}"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if (( ${#changed[@]} == 0 )); then echo "Không service nào đổi code"; exit 0; fi
           git config user.name "unbutu-platform deploy"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -qam "deploy(prod): ${changed[*]} → ${SHA::7}" \
@@ -148,21 +177,30 @@ jobs:
             git pull --rebase -q origin main   # có commit khác chen vào (vd. PR cấu hình) → xếp lên trên rồi thử lại
           done
           $pushed || { echo "::error::không push được lên pro-ticket-workload sau 3 lần"; exit 1; }
-          { echo "### GitOps"; echo "Digest: \`${changed[*]}\` → \`${SHA::7}\`"; } >> "$GITHUB_STEP_SUMMARY"
 
-      # api-gateway ở wave CUỐI → gateway báo đúng SHA (/actuator/info) = mọi wave đã Healthy. Đi qua DNS public + Funnel
-      # (đúng đường người dùng thật). Argo poll git ≤ 3′ + mỗi wave ~1–2′ → chờ tối đa 25′.
-      - name: Chờ rollout xong (gateway báo ${{ env.SHA }} qua Internet)
+      # Hỏi phiên bản từng service vừa deploy qua gateway (route /api/versions/<tên>), đi qua DNS public + Funnel (đúng đường
+      # người dùng thật). Argo poll git ≤ 3′ + mỗi wave ~1–2′ → chờ tối đa 25′.
+      - name: Chờ rollout xong (mọi service vừa deploy báo đúng bản qua Internet)
+        if: steps.gitops.outputs.changed != ''
+        env:
+          CHANGED: ${{ steps.gitops.outputs.changed }}
         run: |
           host=unbutu.tail3c11f4.ts.net
           ip=$(dig +short @1.1.1.1 "$host" A | tail -1)
           [[ -n $ip ]] || { echo "::error::không phân giải được $host qua DNS public"; exit 1; }
           want=${SHA::7}
           for i in $(seq 1 100); do
-            got=$(curl -fsS -m 10 --resolve "$host:443:$ip" "https://$host/actuator/info" | jq -r '.build.version' || true)
-            [[ $got == "$want" ]] && { echo "Gateway chạy $got sau ~$((i*15))s"; break; }
-            echo "gateway: ${got:-?} (chờ $want)"; sleep 15
+            waiting=()
+            for svc in $CHANGED; do
+              path=/api/versions/${svc%-service}
+              if [[ $svc == api-gateway ]]; then path=/actuator/info; fi
+              got=$(curl -fsS -m 10 --resolve "$host:443:$ip" "https://$host$path" 2>/dev/null | jq -r '.build.version' 2>/dev/null || true)
+              [[ $got == "$want" ]] || waiting+=("$svc=${got:-?}")
+            done
+            if (( ${#waiting[@]} == 0 )); then echo "Đủ bản $want sau ~$((i*15))s: $CHANGED"; break; fi
+            echo "chờ $want: ${waiting[*]}"
+            sleep 15
           done
-          [[ $got == "$want" ]] || { echo "::error::sau 25′ gateway vẫn chưa chạy $want – xem Argo UI (:10443)"; exit 1; }
+          (( ${#waiting[@]} == 0 )) || { echo "::error::sau 25′ vẫn chưa chạy $want: ${waiting[*]} – xem Argo UI (:10443)"; exit 1; }
           curl -fsS --resolve "$host:443:$ip" "https://$host/api/catalog/ping"
-          echo "Deploy \`$want\` xong: gateway + catalog trả lời qua Internet" >> "$GITHUB_STEP_SUMMARY"
+          echo "Deploy \`$want\` xong: $CHANGED" >> "$GITHUB_STEP_SUMMARY"

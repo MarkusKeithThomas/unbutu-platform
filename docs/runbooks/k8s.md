@@ -16,7 +16,7 @@ curl -s https://unbutu.tail3c11f4.ts.net/actuator/info               # SHA gatew
 ## Deploy / rollback
 - Deploy: merge `main` → CI → Release → **Approve** (chỉ Approve 1 bản, Cancel bản cũ đang chờ) → commit `deploy(prod): …`
   ở pro-ticket-workload → Argo `root` rollout theo wave (hạ tầng → identity+catalog → inventory+payment → booking+notification →
-  loadtest → gateway), ~8–9′ (đo 2026-11-29). Job xanh khi gateway báo đúng SHA.
+  loadtest → gateway), ~8–9′ (đo 2026-11-29). Đó là khi đổi cả 8 service; service không đổi code thì giữ nguyên bản cũ. Job xanh khi các service vừa deploy báo đúng SHA (`/api/versions/<tên>`).
   Gateway: Funnel → ClusterIP cố định `10.43.100.20:80` (Service `api-gateway-public`) → rolling update không downtime.
 - Rollback: PR `git revert <commit deploy(prod)>` ở pro-ticket-workload → merge → Argo áp lại digest cũ theo wave.
   Gấp: Argo UI → app → History and Rollback (tạm thời – phải tắt auto-sync app đó, nếu không selfHeal trả về git).

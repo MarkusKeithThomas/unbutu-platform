@@ -122,7 +122,7 @@ curl localhost:8080/api/catalog/events
 ## Deploy prod
 Không deploy tay. Merge `main` → CI → Release (build image **một lần**, deploy theo digest) → **Approve** trong tab Actions
 (environment `production`) → CI commit digest vào repo GitOps `pro-ticket-workload` → Argo CD rollout lần lượt theo sync-wave
-→ job chờ gateway báo đúng SHA qua Internet. Rollback: `git revert` commit `deploy(prod): …` ở pro-ticket-workload.
+→ chỉ service có đổi code mới khởi động lại → job chờ các service đó báo đúng SHA qua Internet (`/api/versions/<tên>`). Rollback: `git revert` commit `deploy(prod): …` ở pro-ticket-workload.
 Vận hành (kubectl, Argo, rollback, khôi phục): `docs/runbooks/k8s.md`.
 Cấu hình/secret prod: khai báo trong repo private `pro-ticket-workload`, value chỉ nằm trên AWS (ADR-0004). Repo này không chứa secret.
 

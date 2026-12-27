@@ -296,10 +296,11 @@ Chỉ 2 môi trường (ADR-0003): **local** (MacBook, `compose.local.yml` + Int
 Deploy (job `deploy` trong `release.yml`, từ K8S-10 2026-11-29 – ADR-0010; lịch sử SSH + `deploy.sh`: ADR-0005):
 1. chờ **Approve** (environment `production`, chỉ nhánh `main`) → tải artifact `images-<sha>`;
 2. checkout `pro-ticket-workload` bằng deploy key **ghi chỉ repo đó** (secret `GITOPS_DEPLOY_KEY` của environment `production`);
-3. `yq` ghi digest + `appVersion` vào `prod/k8s/apps/<svc>.yaml` (`spec.sources[0].helm.valuesObject`) → commit `deploy(prod): … → <sha7>`;
+3. với từng service: so code (`deploy/scripts/service-paths.sh`: service + libs nó dùng + phần build chung) giữa bản **đang chạy** (`appVersion`) và SHA mới;
+   không đổi → giữ nguyên, pod không khởi động lại (CAP-11a). Có đổi → `yq` ghi digest + `appVersion` vào `prod/k8s/apps/<svc>.yaml` (`spec.sources[0].helm.valuesObject`) → commit `deploy(prod): … → <sha7>`;
 4. Argo CD (poll git ≤ 3′): app `root` thấy Application đổi → áp **theo sync-wave**, chờ app wave trước Healthy (health Lua của
    Application trong `prod/k8s/argocd/values.yaml`) → không 9 JVM khởi động cùng lúc (postmortem 2026-11-22);
-5. job chờ gateway (wave cuối) báo đúng SHA ở `/actuator/info` **qua DNS public + Funnel** (≤ 25′) + `GET /api/catalog/ping`.
+5. job chờ **từng service vừa deploy** báo đúng SHA (`/api/versions/<tên>`, gateway: `/actuator/info`) **qua DNS public + Funnel** (≤ 25′) + `GET /api/catalog/ping`.
 Runner không vào server/cluster (không SSH, không kubeconfig).
 
 Cấu hình/secret (ADR-0004): repo private `pro-ticket-workload` (Terraform, PR → plan, merge → apply qua GitHub OIDC) giữ bản đồ biến từng service; value nhập trên AWS Console; server đọc bằng IAM user chỉ đọc `unbutu-server`.

@@ -14,7 +14,7 @@ Bằng chứng + thiết kế từng mục: `docs/loadtest/2026-12-27-ra-soat-ki
   a) `KAFKA_PAYMENT_CONCURRENCY` 3 → 6 (chỉ cấu hình). b) listener theo lô + `commit-batch` ở inventory.
   Xong khi: 25/giây có QR p95 < 2 s, 2 lượt liền.
 - [ ] **CAP-11 · Sau deploy máy yếu** – nguyên nhân đã đo: JIT chiếm 57–65% CPU của service backend, và release nào cũng khởi động lại cả 8 service.
-  a) chỉ build + deploy service có thay đổi. b) tự làm nóng trước khi nhận khách. c) Java 25 + AOT cache.
+  a) chỉ deploy service có thay đổi (2026-12-27: code xong, chờ thấy đúng ở lần deploy thật). b) tự làm nóng trước khi nhận khách. c) Java 25 + AOT cache.
   Xong khi: trong 2 phút sau rollout, purchase 10/giây PASS; đổi 1 service thì pod khác không restart.
 - [ ] **CAP-13 · Giữ vé trước, ghi đơn một lần**: bớt 1 transaction mỗi đơn, khách gặp hết vé không ghi DB. **Cần người dùng đồng ý** đổi hành vi gọi lại cùng Idempotency-Key sau khi hết vé.
 - [ ] **CAP-14 · Gộp câu SQL** ở tạo thanh toán, checkout, CONFIRMED; cache giá + tên sự kiện. Đo CPU mỗi lượt mua (nay 0,12–0,135 s).

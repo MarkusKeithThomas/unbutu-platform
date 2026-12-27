@@ -16,6 +16,8 @@ class ApiGatewayApplicationTest {
 
     @Test
     void catalogRouteIsConfigured() {
-        assertThat(routes.getRoutes().map(r -> r.getId()).collectList().block()).containsExactlyInAnyOrder("catalog-public", "availability-public", "catalog", "identity", "inventory", "booking", "payment", "tickets", "loadtest", "frontend");
+        assertThat(routes.getRoutes().map(r -> r.getId()).collectList().block()).containsExactlyInAnyOrder("catalog-public", "availability-public", "catalog", "identity", "inventory", "booking", "payment", "tickets", "loadtest",
+                "version-identity", "version-catalog", "version-inventory", "version-payment", "version-booking", "version-notification", "version-loadtest",
+                "frontend");
     }
 }
