@@ -3,10 +3,10 @@
 > Chỉ ghi việc tiếp theo. Cuối mỗi phiên **viết đè** file này. Không chép task đã xong.
 > Chi tiết task: `docs/tasks/<mảng>.md` (chỉ đọc mục "Đang mở"). Cập nhật: 2026-12-27.
 
-## Làm ngay – giao diện lên Vercel (`docs/tasks/frontend.md`)
-Đang chạy: https://unbutu-tickethub.vercel.app (dự án `unbutu-tickethub`, chỉ dùng gói Hobby miễn phí).
-1. Nối Git: Vercel báo GitHub `401 Bad credentials` → người dùng nối lại GitHub ở Project Settings → Git của Vercel → merge PR #94 → kiểm Vercel tự deploy.
-2. VER-5: địa chỉ `ts.net` cũ chuyển hướng giao diện sang Vercel.
+## Làm ngay – giao diện trên Vercel (`docs/tasks/frontend.md`)
+Đã chạy + tự deploy: https://unbutu-tickethub.vercel.app (chỉ dùng gói Hobby miễn phí).
+1. VER-5: địa chỉ `ts.net` cũ chuyển hướng giao diện sang Vercel (hiện khách mua ở địa chỉ cũ phải đăng nhập lại sau thanh toán).
+2. VER-4: đo lại CPU máy khi khách vào qua Vercel.
 
 ## Tiếp theo – tăng năng lực máy (`docs/tasks/capacity.md`)
 Prod đang chạy `31a4870`. Số đo: `docs/loadtest/2026-12-26-nang-luc-may.md` §9.

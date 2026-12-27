@@ -8,7 +8,7 @@
 
 ## 1. Tổng quan
 
-Hệ thống microservice Java Spring Boot, **mỗi container = 1 service**, chạy trên **một máy chủ tự host tại nhà** (`unbutu`). Các service giao tiếp nội bộ qua DNS theo tên service (giống Kubernetes Service/ClusterIP). Chỉ duy nhất API Gateway được mở ra Internet qua **Tailscale Funnel**. Frontend: **đang chuyển lên Vercel** (`docs/tasks/frontend.md`); tới khi xong, UI vẫn do pod `frontend` (nginx) sau gateway phục vụ ở địa chỉ Funnel.
+Hệ thống microservice Java Spring Boot, **mỗi container = 1 service**, chạy trên **một máy chủ tự host tại nhà** (`unbutu`). Các service giao tiếp nội bộ qua DNS theo tên service (giống Kubernetes Service/ClusterIP). Chỉ duy nhất API Gateway được mở ra Internet qua **Tailscale Funnel**. Frontend chạy trên **Vercel** (https://unbutu-tickethub.vercel.app, tự deploy khi `frontend/` đổi trên `main`; `docs/tasks/frontend.md`). Pod `frontend` (nginx) trên k3s chỉ còn là bản dự phòng.
 
 ```
 User (trình duyệt)
@@ -135,7 +135,7 @@ Tailnet  ─▶ tailscale serve :10443 ─▶ 10.43.100.10:80 (Argo CD UI, Clust
 | `rabbitmq` | Event bất đồng bộ giữa service | | nội bộ |
 | `signoz` / `clickhouse` / `otel-collector` | Log, metrics, trace, alert (ADR-0006) | | project `observability` |
 | `kafka-ui` | Xem topic/message/consumer lag/DLT của Redpanda – **chỉ đọc** (ADR-0008) | | project `prod`, tailnet `:9443` |
-| `frontend` | UI React + Vite (khách + `/admin`) | | pod nginx trên unbutu; đang chuyển lên Vercel (VER-1) |
+| `frontend` | UI React + Vite (khách + `/admin`) | | trên Vercel; pod nginx trên unbutu là dự phòng, sẽ xoá (VER-3) |
 
 Thư viện dùng chung: `libs/platform-starter` (requestId, ECS log, Problem Details, RestClient), `libs/event-contracts` (schema event).
 Chi tiết từng service: `services/<tên>/README.md`.
