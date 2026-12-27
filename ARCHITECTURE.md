@@ -140,16 +140,19 @@ Tailnet  ─▶ tailscale serve :10443 ─▶ 10.43.100.10:80 (Argo CD UI, Clust
 Thư viện dùng chung: `libs/platform-starter` (requestId, ECS log, Problem Details, RestClient), `libs/event-contracts` (schema event).
 Chi tiết từng service: `services/<tên>/README.md`.
 
-### 4.2.1 Luồng đặt vé (Saga do booking-service điều phối)
+### 4.2.1 Luồng đặt vé (Saga do booking-service điều phối) – theo code 2026-12-27
 ```
 Client ─POST /api/bookings (Idempotency-Key)─▶ gateway ─▶ booking-service
-  1. booking → inventory: hold ghế (TTL 10 phút)          [REST đồng bộ]
-  2. booking: lưu booking PENDING + outbox "booking.created"   (1 transaction)
-  3. payment nghe booking.created → tạo payment → mock gateway
-  4a. payment.succeeded → booking: CONFIRMED → inventory: SOLD → "booking.confirmed" → notification gửi vé
-  4b. payment.failed / hết TTL → booking: CANCELLED/EXPIRED → inventory: nhả ghế → notification báo hủy
+  1. booking: lưu đơn PENDING → inventory: giữ vé trong Redis (10 phút) → booking: cập nhật hạn giữ     [REST]
+     hết vé → đơn CANCELLED
+  2. POST /{id}/checkout → booking: AWAITING_PAYMENT → payment: tạo giao dịch, trả URL ngân hàng            [REST]
+  3. ngân hàng gọi IPN → payment: SUCCEEDED/FAILED + outbox "payment.*"                 (1 transaction)
+  4a. payment.succeeded → booking gọi inventory chốt vé [REST] → CONFIRMED + outbox "booking.confirmed" → notification phát QR
+      không còn vé (trả muộn) → REFUND_PENDING → payment hoàn tiền → REFUNDED
+  4b. payment.failed → về PENDING cho trả lại; hết hạn giữ → EXPIRED → inventory nhả vé
+  5. IPN thất lạc → job đối soát của payment hỏi lại ngân hàng
 ```
-Mọi bước mang cùng `traceId` + `requestId` (REST header và message header).
+Mọi bước mang cùng `traceId` + `requestId` (REST header và message header). Điểm nghẽn + hướng sửa: `docs/loadtest/2026-12-27-ra-soat-kien-truc.md`.
 
 ### 4.3 Kubernetes trên k3s (từ 2026-11-29, ADR-0010)
 | Khái niệm | Ở đây |
