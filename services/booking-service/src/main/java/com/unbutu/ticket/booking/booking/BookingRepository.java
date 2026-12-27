@@ -112,13 +112,14 @@ class BookingRepository {
     }
 
     /** Bước 2 → cổng: lưu người mua + phương thức, PENDING → AWAITING_PAYMENT (bấm lại khi đang chờ: cập nhật). Còn hạn mới được. */
-    boolean startPayment(UUID id, UUID userId, String name, String email, String phone, String method) {
+    Optional<Row> startPayment(UUID id, UUID userId, String name, String email, String phone, String method) {
         return jdbc.sql("""
                         update bookings set status = 'AWAITING_PAYMENT', buyer_name = :n, buyer_email = :e, buyer_phone = :p,
                                payment_method = :m, updated_at = now()
-                        where id = :id and user_id = :u and status in ('PENDING', 'AWAITING_PAYMENT') and expires_at > now()""")
+                        where id = :id and user_id = :u and status in ('PENDING', 'AWAITING_PAYMENT') and expires_at > now()
+                        returning\s""" + COLS)
                 .param("n", name).param("e", email).param("p", phone).param("m", method).param("id", id).param("u", userId)
-                .update() == 1;
+                .query((rs, i) -> map(rs)).optional();
     }
 
     /** Thanh toán thất bại / khách huỷ ở cổng → cho thanh toán lại (nếu còn hạn, job hết hạn lo phần còn lại). */

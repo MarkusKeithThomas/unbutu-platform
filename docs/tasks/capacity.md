@@ -17,7 +17,8 @@ Bằng chứng + thiết kế từng mục: `docs/loadtest/2026-12-27-ra-soat-ki
   a) chỉ deploy service có thay đổi (2026-12-27: code xong, chờ thấy đúng ở lần deploy thật). b) tự làm nóng trước khi nhận khách. c) Java 25 + AOT cache.
   Xong khi: trong 2 phút sau rollout, purchase 10/giây PASS; đổi 1 service thì pod khác không restart.
 - [ ] **CAP-13 · Giữ vé trước, ghi đơn một lần**: bớt 1 transaction mỗi đơn, khách gặp hết vé không ghi DB. **Cần người dùng đồng ý** đổi hành vi gọi lại cùng Idempotency-Key sau khi hết vé.
-- [ ] **CAP-14 · Gộp câu SQL** ở tạo thanh toán, checkout, CONFIRMED; cache giá + tên sự kiện. Đo CPU mỗi lượt mua (nay 0,12–0,135 s).
+- [ ] **CAP-14 · Gộp câu SQL** ở tạo thanh toán (4 → 1 SELECT), checkout (2 → 1), CONFIRMED (4 → 1 + outbox); tạo đơn không đọc lại; giá + tên sự kiện nhớ 5 s.
+  Code xong 2026-12-27, chờ deploy cùng CAP-12b + đo CPU mỗi lượt mua (mốc: ~0,10 s ở 30/giây sau CAP-12a).
 - [ ] **CAP-6 · Chặn tải thay vì sụp**: giới hạn lượt giữ vé đồng thời ở gateway → 429 + `Retry-After`; giao diện + k6 chờ QR lùi dần.
   Xong khi: bắn gấp 2 lần trần, lượng phục vụ được vẫn ≥ 90% trần và không pod nào restart.
 
