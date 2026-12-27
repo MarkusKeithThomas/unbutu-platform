@@ -7,26 +7,33 @@ Quy tắc: **mỗi lần chỉ đổi 1 thứ → đo lại đúng 2 kịch bả
 Tiêu chí PASS: browse p95 < 300 ms; purchase p95 < 1.500 ms và có QR p95 < 5 s; lỗi < 1%; bỏ lượt < 5%.
 
 ## Đang mở
-### Đợt 2 – code + tách tải nền
-- [ ] **CAP-11 · Sau deploy máy yếu nhiều phút** (ưu tiên 1): lượt mua vé đầu sau deploy chỉ đạt 3,7/giây ở bậc 10, lượt ba mới PASS 25/giây.
-  27/12: pod chạy không 12–18 phút vẫn FAIL ở 15/giây → chờ không đủ, phải có lượt mua chạy qua.
-  Đo: profile JFR lúc nguội (local, giới hạn CPU như prod) để biết có đúng là JIT không. Hướng: Java 25 + AOT cache (Spring Boot hỗ trợ từ Java 25;
-  muốn lợi cả lúc chạy thì training run phải giống tải thật), hoặc tự làm nóng trước khi pod nhận khách.
-  Xong khi: trong 2 phút sau rollout, purchase 10/giây PASS.
-- [ ] **CAP-5b · Nén response ở gateway** (cache đã xong ở #92). Đo CPU trước/sau vì nén cũng tốn CPU.
-- [ ] **CAP-6 · Chặn tải thay vì sụp**: rate limit theo IP/tài khoản (Redis) + giới hạn request đồng thời, vượt → 429 nhanh.
+Bằng chứng + thiết kế từng mục: `docs/loadtest/2026-12-27-ra-soat-kien-truc.md` (§3 theo số task). Làm từ trên xuống.
+
+### Đợt 2 – luồng mua vé + độ nóng của máy
+- [ ] **CAP-12 · Chốt vé sau thanh toán không dồn hàng** (ưu tiên 1): chặng booking đọc `payment.result.v1` chiếm phần lớn thời gian chờ ở ≥ 25/giây.
+  a) `KAFKA_PAYMENT_CONCURRENCY` 3 → 6 (chỉ cấu hình). b) listener theo lô + `commit-batch` ở inventory.
+  Xong khi: 25/giây có QR p95 < 2 s, 2 lượt liền.
+- [ ] **CAP-11 · Sau deploy máy yếu** – nguyên nhân đã đo: JIT chiếm 57–65% CPU của service backend, và release nào cũng khởi động lại cả 8 service.
+  a) chỉ build + deploy service có thay đổi. b) tự làm nóng trước khi nhận khách. c) Java 25 + AOT cache.
+  Xong khi: trong 2 phút sau rollout, purchase 10/giây PASS; đổi 1 service thì pod khác không restart.
+- [ ] **CAP-13 · Giữ vé trước, ghi đơn một lần**: bớt 1 transaction mỗi đơn, khách gặp hết vé không ghi DB. **Cần người dùng đồng ý** đổi hành vi gọi lại cùng Idempotency-Key sau khi hết vé.
+- [ ] **CAP-14 · Gộp câu SQL** ở tạo thanh toán, checkout, CONFIRMED; cache giá + tên sự kiện. Đo CPU mỗi lượt mua (nay 0,12–0,135 s).
+- [ ] **CAP-6 · Chặn tải thay vì sụp**: giới hạn lượt giữ vé đồng thời ở gateway → 429 + `Retry-After`; giao diện + k6 chờ QR lùi dần.
   Xong khi: bắn gấp 2 lần trần, lượng phục vụ được vẫn ≥ 90% trần và không pod nào restart.
-- [ ] **CAP-7b · Luồng mua vé nhẹ hơn, phần còn lại**: virtual threads cùng Java 25; giảm hỏi lặp chờ QR; consumer Kafka xử lý theo lô.
-  JFR (local) không thấy điểm nóng đơn lẻ: CPU rải đều Kafka, Jackson, Spring MVC, OTel agent. Mỗi ý 1 PR.
-- [ ] **CAP-8 · SigNoz ra khỏi máy** – **cần người dùng chọn nơi đặt** (máy khác ở nhà / VPS / SaaS). Giải phóng ~0,3 core + ~1,1 GB RAM lúc rảnh,
-  nhiều hơn khi có tải. Chỉ đổi exporter của collector, không sửa service (ADR-0006).
+
+### Đợt 2b – giảm chi phí nền (~0,8/4 luồng khi không có khách)
+- [ ] **CAP-15 · Probe `exec` → `httpGet`/`tcpSocket`** cho Redpanda, Postgres, Redis. Đo CPU containerd lúc rảnh (nay 0,15 luồng).
+- [ ] **CAP-8 · SigNoz ra khỏi máy** – **cần người dùng chọn nơi đặt** (máy khác ở nhà / VPS / SaaS). Bớt ~0,23 luồng lúc rảnh, ~0,45 khi đông, ~1,1 GB RAM.
+  Chỉ đổi exporter của collector, không sửa service (ADR-0006).
+- [ ] **CAP-16 · Bớt index bảng nóng**: `bookings` 11 index, `payments` 9; 0 UPDATE là HOT. Làm sau CAP-13 (lúc đó còn ít UPDATE hơn).
+- [ ] **CAP-5b · Nén response ở gateway** (cache đã xong ở #92). Đo CPU trước/sau vì nén cũng tốn CPU.
 
 ### Đợt 3 – biên
 - [ ] **CAP-9 · CDN trước gateway** – **cần người dùng chọn**: Cloudflare (cần tên miền; thay Funnel bằng Tunnel) hoặc Vercel (rewrite có cache
   theo `Cache-Control` của origin). API đã trả sẵn `Cache-Control: public` + `stale-while-revalidate`.
   Lợi thêm: bớt request tới `tailscaled` (đang tốn 0,6–0,86 core ở 400–500 rps để giải mã).
   Xong khi: tải lại trang sự kiện thấy header cache HIT và gateway không ghi thêm request.
-- [ ] **CAP-10 · Phòng chờ** cho giờ mở bán: thả người vào theo đúng số lượt mua/giây đo được. Làm sau khi có số của CAP-7.
+- [ ] **CAP-10 · Phòng chờ** cho giờ mở bán: thả người vào theo đúng số lượt mua/giây đo được. Làm sau CAP-6.
 
 ## Kết quả
 | Ngày | Thay đổi | browse PASS tới | purchase PASS tới | CPU máy | Ghi chú |
@@ -44,6 +51,7 @@ Tiêu chí PASS: browse p95 < 300 ms; purchase p95 < 1.500 ms và có QR p95 < 5
 ³ 1 lượt đo, khi JVM đã nóng; hai lượt ngay sau deploy đều FAIL (CAP-11).
 
 ## Đã xong
+- 2026-12-27 · CAP-7b tách thành CAP-12, 13, 14; bỏ virtual threads (máy thiếu CPU, không thiếu luồng).
 - 2026-12-26 · CAP-7 (một phần): đánh thức outbox sau commit, IPN giả lập gửi song song, bớt 1 query (#92). Có QR p95 ở 20/giây: 2,7 → 0,9 s.
 - 2026-12-26 · CAP-5 (phần cache): `LocalResponseCache` 5 s (catalog), 1 s (availability); access log lấy mẫu 1/20 (#92, pro-ticket-workload #30).
 - 2026-12-26 · CAP-0: đủ mốc browse + purchase. CAP-1 (dây LAN) bỏ: người dùng không có dây, nút web đo không qua Wi-Fi.
