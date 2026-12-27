@@ -200,6 +200,31 @@ Chỉ đổi `KAFKA_PAYMENT_CONCURRENCY` 3 → 6; chỉ booking khởi động l
   (vd. notification 0,29 → 0,10 luồng). Các pod này đã chạy hơn 2 giờ và qua ~7.000 lượt mua nên JIT đã xong phần lớn. Muốn tách phải đo lại với 3 luồng khi máy cũng nóng như vậy.
 - Hệ quả: **sáng nay đo lúc máy chưa nóng hẳn nên con số 25 là thấp**; giữ được độ nóng qua các lần deploy (CAP-11) đáng giá hơn đã nghĩ.
 
+## 13. Đo ngay sau deploy CAP-12b + CAP-14 (2026-12-27 16:24–16:31, `eba90d1`) [đo]
+booking, inventory, payment, catalog, gateway vừa khởi động lại (gateway mới chạy 1 phút); identity, notification, loadtest giữ nguyên từ sáng.
+Cách đo như §11. Ô ghi: đạt / p95 thao tác / có QR p95.
+
+| Lượt/giây | Làm nóng | Lượt A | Lượt B |
+|---|---|---|---|
+| 10 | 8,9 / 0,9 s / 9,1 s FAIL | – | – |
+| 15 | 14,7 / 0,8 s / 3,8 s PASS | – | – |
+| 20 | 17,2 / 1,6 s / 6,8 s FAIL | 20 / 0,4 s / 2,3 s PASS | 20 / 0,14 s / 1,1 s PASS |
+| 25 | 18,6 / 2,7 s / 11,8 s FAIL | – | – |
+| 30 | – | 27,2 / 1,3 s / 6,1 s FAIL | **30 / 0,44 s / 2,7 s PASS** |
+| 35 | – | dừng sớm FAIL | 33,1 / 0,8 s / 6,0 s FAIL |
+| 40 | – | – | 36,4 / 1,3 s / 6,0 s FAIL |
+
+- **Chưa kết luận được CAP-12b + 14 nhanh hơn bao nhiêu.** Trưa nay (§12) đo lúc máy đã nóng hơn 2 giờ, lần này ngay sau deploy. CPU rảnh 0% ở mọi bậc,
+  kể cả 20/giây (trưa nay 27–29%); lượt B hơn hẳn lượt A nên máy vẫn đang nóng dần. Cần đo lại khi máy nóng.
+- **JIT là thứ ăn CPU:** từ lúc khởi động tới sau khi đo, luồng biên dịch C1/C2 chiếm inventory 50%, payment 41%, catalog 40%, booking 34%, gateway 30% CPU của tiến trình
+  (`/proc/<pid>/task/*/stat`, gồm cả lúc khởi động) → củng cố CAP-11b/c.
+- So với lần đo ngay sau deploy buổi sáng (§11), cùng thứ tự lượt: bậc 30 của lượt B từ 22,1 (FAIL) lên 30,0 (PASS). Khác nhau 4 thứ cùng lúc
+  (6 luồng, theo lô, gộp SQL, chỉ 5 thay vì 8 service khởi động lại) nên không tách được phần của từng thứ.
+- **Bán được cao nhất 36,4/giây** nhưng chưa đạt ngưỡng có QR < 5 s.
+- **Rủi ro mới: RAM booking 90–91% giới hạn 512 MiB** ở bậc 35–40, sau khi hết tải vẫn 466 MiB. Chưa OOM, không pod nào restart. → CAP-17.
+- Dữ liệu: 7.073 thanh toán = 7.073 đơn `CONFIRMED` = 7.073 vé = 7.073 lần chốt kho, đối chiếu theo từng mã đơn; outbox đã gửi hết; 0 lần đọc trễ.
+- CAP-11a đúng ở lần deploy thật đầu tiên: chỉ 5 service đổi code khởi động lại; dò liên tục lúc rollout 512/512 request thành công.
+
 ## Nguồn
 1. https://www.cpubenchmark.net/cpu.php?id=2440
 2. https://opentelemetry.io/docs/languages/java/sampling/
