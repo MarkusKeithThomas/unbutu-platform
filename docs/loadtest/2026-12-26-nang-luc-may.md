@@ -8,9 +8,9 @@ Claude từ số đo, **chưa kiểm chứng** – chỉ thay bằng số thật
 | Mốc | Xem sự kiện (`browse`) | Mua vé đủ luồng (`purchase`) | Loại số |
 |---|---|---|---|
 | Trước CAP-5/7 (`c76abdd`), đo trong server | 500 rps | 20 lượt/giây | [đo] 26/12 |
-| **Hiện tại (`31a4870`), đo trong server** | **1.500 rps** (chưa thử cao hơn) | **25 lượt/giây** khi JVM đã nóng (1 lượt đo) | [đo] 26/12, §9 |
+| **Hiện tại, đo trong server** | **1.500 rps** (chưa thử cao hơn; 26/12) | **25 lượt/giây** khi JVM đã nóng (3 lượt đo, sát ngưỡng); nên lập kế hoạch với **20** | [đo] 26–27/12, §9, §11 |
 | **Hiện tại, đo từ Mac qua HTTPS/tailnet** | **300 rps** chắc chắn; 400–500 lúc đạt lúc không | – | [đo] 27/12, §9 |
-| Ngay sau deploy (JVM nguội) | – | **chưa tới 10 lượt/giây** | [đo] 26/12, §9 |
+| Sau deploy, chưa xử lý lượt mua nào (JVM nguội) | – | **4–10 lượt/giây** | [đo] 26–27/12, §9, §11 |
 | Sau CAP-9 (CDN) | biên trả lời, máy gần như không nhận thêm tải đọc | như hiện tại (ghi không cache được) | [ước tính] |
 
 **Mua vé: giới hạn là CPU** (0–4% rảnh ở bậc cao nhất), không phải RAM, ổ đĩa, Postgres hay Redis. **Xem sự kiện: giới hạn là đường vào**
@@ -164,8 +164,25 @@ Kết quả dao động trong khi máy còn hơn nửa CPU → nghẽn ở đư�
 | 500 | FAIL, đạt 479, p95 1.510 ms | PASS, đạt 492, p95 576 ms |
 
 Lượt đã nóng: CPU máy còn rảnh 44–73%. Đêm trước 400–500 rps cũng lúc đạt lúc không, nên **chưa kết luận được là nhanh hơn**.
-**Purchase: chưa đo lại** (không có thay đổi nào ở luồng mua vé). Mua thử 1 vé ngay sau deploy: giữ vé 2,8 giây, có QR sau 3,6 giây (CAP-11).
+**Purchase:** xem §11. Mua thử 1 vé ngay sau deploy: giữ vé 2,8 giây, có QR sau 3,6 giây (CAP-11).
 **Lúc rollout:** 432/432 request dò thành công.
+
+## 11. Đo lại purchase (`4caeaf5`, 2026-12-27 10:22–10:30) [đo]
+k6 trong server, 30 giây/bậc, ngân hàng giả lập; không có thao tác nào lỗi, 100% đơn có QR. Ô ghi: đạt / p95 thao tác / có QR p95.
+
+| Lượt/giây | Làm nóng (pod chạy được 12–18 phút, chưa có lượt mua nào) | Lượt A | Lượt B | CPU rảnh A · B |
+|---|---|---|---|---|
+| 10 | 10 / 300 ms / 2,0 s PASS | 10 / 111 ms / 0,9 s PASS | 10 / 23 ms / 0,6 s PASS | 5% · 45% |
+| 15 | 12,2 / 1.100 ms / 9,3 s FAIL | 15 / 81 ms / 0,9 s PASS | 15 / 56 ms / 0,8 s PASS | 6% · 31% |
+| 20 | 14,7 / 1.397 ms / 11,8 s FAIL | 20 / 115 ms / 1,1 s PASS | 20 / 80 ms / 0,8 s PASS | 4% · 12% |
+| 25 | – | 24,8 / 325 ms / 4,0 s PASS | 24,5 / 371 ms / 4,2 s PASS | 0% · 7% |
+| 30 | – | 24,4 / 1.074 ms / 11,1 s FAIL | 22,1 / 1.089 ms / 12,8 s FAIL | 0% · 0% |
+
+- **25/giây lặp lại được nhưng sát ngưỡng** (có QR p95 ~4 s, ngưỡng 5 s). Đêm trước cùng bậc là 0,9 s; chưa rõ vì sao chậm hơn.
+  Quá tải (bậc 30) thì lượng bán được không tăng mà còn giảm → cần CAP-6 / CAP-10.
+- Pod đứng chờ 12–18 phút vẫn nguội: phải có lượt mua thật chạy qua thì mới nhanh lên → hợp với hướng tự làm nóng ở CAP-11.
+- Nhiễu: bậc 30 của lượt B trùng lúc `apt-get` chạy trên máy (0,36 core).
+- Dữ liệu: 6.830 thanh toán = 6.830 đơn `CONFIRMED` = 6.830 vé; outbox booking + payment trống.
 
 ## Nguồn
 1. https://www.cpubenchmark.net/cpu.php?id=2440
