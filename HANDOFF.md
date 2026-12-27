@@ -5,8 +5,8 @@
 
 ## Làm ngay – giao diện lên Vercel (`docs/tasks/frontend.md`)
 Đang chạy: https://unbutu-tickethub.vercel.app (dự án `unbutu-tickethub`, chỉ dùng gói Hobby miễn phí).
-1. Người dùng cho ứng dụng Vercel trên GitHub quyền đọc repo → `vercel git connect` → merge PR #94 → kiểm Vercel tự deploy.
-2. VER-2: đổi `UI_BASE_URL` (payment + identity) sang địa chỉ Vercel – hiện thanh toán xong khách bị đưa về địa chỉ cũ.
+1. Nối Git: Vercel báo GitHub `401 Bad credentials` → người dùng nối lại GitHub ở Project Settings → Git của Vercel → merge PR #94 → kiểm Vercel tự deploy.
+2. VER-5: địa chỉ `ts.net` cũ chuyển hướng giao diện sang Vercel.
 
 ## Tiếp theo – tăng năng lực máy (`docs/tasks/capacity.md`)
 Prod đang chạy `31a4870`. Số đo: `docs/loadtest/2026-12-26-nang-luc-may.md` §9.
