@@ -5,7 +5,7 @@
 
 ## Làm ngay – giao diện trên Vercel (`docs/tasks/frontend.md`)
 Đã chạy + tự deploy: https://unbutu-tickethub.vercel.app (chỉ dùng gói Hobby miễn phí).
-1. VER-5: địa chỉ `ts.net` cũ chuyển hướng giao diện sang Vercel (hiện khách mua ở địa chỉ cũ phải đăng nhập lại sau thanh toán).
+1. VER-5: người dùng Approve deploy có `UiRedirectWebFilter` → merge PR `UI_REDIRECT_URL` ở pro-ticket-workload → kiểm 302 + mua thử.
 2. VER-4: đo lại CPU máy khi khách vào qua Vercel.
 
 ## Tiếp theo – tăng năng lực máy (`docs/tasks/capacity.md`)

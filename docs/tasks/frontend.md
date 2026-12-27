@@ -5,10 +5,13 @@ Lý do [đo 2026-12-27, 1 lượt ~17 s từ Mac qua tailnet]: 10 lượt mở t
 nginx 0,02) và 25 Mbps mạng nhà; mỗi lượt 319 KB chưa nén. RAM chỉ bớt 4 MB.
 
 ## Đang mở
-- [ ] **VER-5 · Địa chỉ cũ đưa khách sang Vercel**: khách còn mở giao diện ở `ts.net` thì thanh toán xong bị đưa sang Vercel, nơi chưa đăng nhập.
-  Cách sửa: gateway chuyển hướng mọi đường dẫn không phải `/api/**` và `/actuator/**` sang địa chỉ Vercel (làm cùng VER-3).
+- [ ] **VER-5 · Địa chỉ cũ đưa khách sang Vercel**: code ở gateway (`UiRedirectWebFilter`), tắt mặc định. Còn lại:
+  1. Người dùng Approve bản deploy có code này.
+  2. Merge PR đặt `UI_REDIRECT_URL` ở `pro-ticket-workload/prod/services/api-gateway/env.yaml` (gateway khởi động lại, không downtime).
+  3. Kiểm: `curl -I https://unbutu.tail3c11f4.ts.net/orders` → 302 sang Vercel; `/api/**` vẫn trả như cũ; mua thử 1 vé.
+  Vercel lỗi: bỏ `UI_REDIRECT_URL` → giao diện dự phòng trên máy chạy lại (tới khi làm VER-3). Khách đang đăng nhập ở địa chỉ cũ phải đăng nhập lại 1 lần.
 - Bật login Google sau này: `GOOGLE_REDIRECT_URI` phải là địa chỉ Vercel, nếu không cookie phiên nằm ở `ts.net`.
-- [ ] **VER-3 · Xoá pod `frontend`** sau khi Vercel chạy ổn ~1 tuần (từ 2027-01-03): route `frontend` ở gateway, app + values ở `pro-ticket-workload`.
+- [ ] **VER-3 · Xoá pod `frontend`** sau khi Vercel chạy ổn ~1 tuần (từ 2027-01-03): route `frontend` ở gateway, app + values ở `pro-ticket-workload`. Xoá rồi thì không tắt được chuyển hướng (VER-5) nữa.
   Tới lúc đó pod đứng yên ở bản cuối, không nhận bản mới (CI/CD đã tách).
 - [ ] **VER-4 · Đo lại CPU khi đọc qua cache Vercel** (cùng CAP-9). Đã thấy `/api/catalog/events` HIT, `/availability` STALE (dùng lại bản cũ ≤ 2 s);
   API cần đăng nhập luôn MISS, gọi vé không token → 401.

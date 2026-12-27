@@ -90,6 +90,10 @@ server:
   port: ${SERVER_PORT:8080}
   shutdown: graceful
 
+# Có giá trị (vd. https://unbutu-tickethub.vercel.app) → trang web chuyển hướng sang đó, /api/** không đổi. Trống = tắt.
+ui:
+  redirect-url: ${UI_REDIRECT_URL:}
+
 platform:
   log:
     # Request đọc công khai thành công và nhanh (GET 2xx/3xx): chỉ ghi 1/N dòng access log. Lỗi, chậm và mọi request ghi

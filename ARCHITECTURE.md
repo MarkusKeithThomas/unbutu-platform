@@ -8,7 +8,7 @@
 
 ## 1. Tổng quan
 
-Hệ thống microservice Java Spring Boot, **mỗi container = 1 service**, chạy trên **một máy chủ tự host tại nhà** (`unbutu`). Các service giao tiếp nội bộ qua DNS theo tên service (giống Kubernetes Service/ClusterIP). Chỉ duy nhất API Gateway được mở ra Internet qua **Tailscale Funnel**. Frontend chạy trên **Vercel** (https://unbutu-tickethub.vercel.app, tự deploy khi `frontend/` đổi trên `main`; `docs/tasks/frontend.md`). Pod `frontend` (nginx) trên k3s chỉ còn là bản dự phòng.
+Hệ thống microservice Java Spring Boot, **mỗi container = 1 service**, chạy trên **một máy chủ tự host tại nhà** (`unbutu`). Các service giao tiếp nội bộ qua DNS theo tên service (giống Kubernetes Service/ClusterIP). Chỉ duy nhất API Gateway được mở ra Internet qua **Tailscale Funnel**. Frontend chạy trên **Vercel** (https://unbutu-tickethub.vercel.app, tự deploy khi `frontend/` đổi trên `main`; `docs/tasks/frontend.md`). Pod `frontend` (nginx) trên k3s chỉ còn là bản dự phòng: gateway chuyển hướng trang web sang Vercel khi có `UI_REDIRECT_URL`, bỏ biến này là quay về pod.
 
 ```
 User (trình duyệt)
