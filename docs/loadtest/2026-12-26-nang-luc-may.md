@@ -225,6 +225,24 @@ Cách đo như §11. Ô ghi: đạt / p95 thao tác / có QR p95.
 - Dữ liệu: 7.073 thanh toán = 7.073 đơn `CONFIRMED` = 7.073 vé = 7.073 lần chốt kho, đối chiếu theo từng mã đơn; outbox đã gửi hết; 0 lần đọc trễ.
 - CAP-11a đúng ở lần deploy thật đầu tiên: chỉ 5 service đổi code khởi động lại; dò liên tục lúc rollout 512/512 request thành công.
 
+## 14. Đo lại khi máy nóng, CAP-12b + CAP-14 (2026-12-27 16:37–16:42, `eba90d1`) [đo]
+Không deploy gì từ §13; các service vừa đổi đã qua ~7.000 lượt mua. Cách đo như §11. Ô ghi: đạt / p95 thao tác / có QR p95.
+
+| Lượt/giây | Lượt A | Lượt B | CPU rảnh A · B | Trưa nay, §12 (A · B) |
+|---|---|---|---|---|
+| 20 | 20 / 57 ms / 0,7 s PASS | 20 / 21 ms / 0,6 s PASS | 13% · 39% | 27% · 29% |
+| 30 | 30 / 96 ms / 0,9 s PASS | 30 / 43 ms / 0,7 s PASS | 5% · 18% | 3% · 7%, có QR 1,0 · 1,5 s |
+| 35 | 35 / 254 ms / 2,1 s PASS | 35 / 69 ms / 0,8 s PASS | 0% · 6% | chưa đo |
+| 40 | 39,7 / 422 ms / 3,2 s PASS | 40 / 311 ms / 2,4 s PASS | 0% · 1% | chưa đo |
+
+- **40/giây đạt cả 2 lượt**, là bậc cao nhất đã thử. CPU rảnh 0–1% nên coi 40 là trần thực tế [suy luận].
+- Lượt B vẫn tốt hơn lượt A → máy còn nóng thêm trong lúc đo; booking từ 0,80 xuống 0,40 luồng ở cùng bậc 30.
+- So với §12 ở bậc 30 (lượt B): CPU rảnh 7% → 18% dù booking, inventory, payment, gateway mới chạy ~20 phút (trưa nay các service trừ booking đã chạy hơn 2 giờ).
+  Nên nhiều khả năng phần lợi này là của CAP-12b + 14 [suy luận]; hai thứ lên cùng một lần deploy nên không tách được.
+- **RAM booking lên 93% giới hạn 512 MiB** → đã nâng 768 MiB sau khi đo (CAP-17, pro-ticket-workload #34).
+- Ở bậc 40 Postgres (0,58–0,63 luồng) ngang booking; booking báo có luồng chờ kết nối DB (10/10).
+- Dữ liệu: 7.496 thanh toán = 7.496 đơn `CONFIRMED` = 7.496 vé = 7.496 lần chốt kho, đối chiếu theo từng mã đơn; 0 đọc trễ; không pod nào restart.
+
 ## Nguồn
 1. https://www.cpubenchmark.net/cpu.php?id=2440
 2. https://opentelemetry.io/docs/languages/java/sampling/
