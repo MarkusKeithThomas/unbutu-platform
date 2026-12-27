@@ -4,7 +4,9 @@
 > Chi tiết task: `docs/tasks/<mảng>.md` (chỉ đọc mục "Đang mở"). Cập nhật: 2026-12-27.
 
 ## Làm ngay – giao diện lên Vercel (`docs/tasks/frontend.md`)
-VER-1: chờ người dùng `vercel login` trên Mac → deploy bản thử từ nhánh `feat/frontend-vercel`, kiểm đăng nhập + mua vé → mới merge PR.
+Đang chạy: https://unbutu-tickethub.vercel.app (dự án `unbutu-tickethub`, chỉ dùng gói Hobby miễn phí).
+1. Người dùng cho ứng dụng Vercel trên GitHub quyền đọc repo → `vercel git connect` → merge PR #94 → kiểm Vercel tự deploy.
+2. VER-2: đổi `UI_BASE_URL` (payment + identity) sang địa chỉ Vercel – hiện thanh toán xong khách bị đưa về địa chỉ cũ.
 
 ## Tiếp theo – tăng năng lực máy (`docs/tasks/capacity.md`)
 Prod đang chạy `31a4870`. Số đo: `docs/loadtest/2026-12-26-nang-luc-may.md` §9.
