@@ -8,13 +8,13 @@
 Địa chỉ `ts.net` cũ đã tự chuyển sang Vercel. Còn lại: từ 2027-01-03 làm VER-3 (xoá pod `frontend`).
 
 ## Tiếp theo – tăng năng lực máy (`docs/tasks/capacity.md`)
-Prod: booking, inventory, payment, catalog, gateway chạy `eba90d1`; identity, notification, loadtest giữ `4caeaf5`. Số đo: `docs/loadtest/2026-12-26-nang-luc-may.md` §12–13
-(mua vé 30/giây khi máy nóng; ngay sau deploy thì thấp hơn). Thiết kế từng mục: `docs/loadtest/2026-12-27-ra-soat-kien-truc.md`.
-1. **Đo lại purchase lúc máy nóng** (20, 30, 35, 40/giây) để biết CAP-12b + 14 được bao nhiêu – cần người dùng cho cấp ADMIN tạm.
-2. **CAP-17**: RAM booking 512 → 768 MiB (đã lên 91%). Sau bước 1, vì booking sẽ khởi động lại.
-3. **CAP-13** (giữ vé trước, ghi đơn một lần): cần người dùng đồng ý đổi hành vi (xem §3.2). Rồi CAP-6 (429 khi quá tải), CAP-11b/c, CAP-15.
+Prod: booking, inventory, payment, catalog, gateway chạy `eba90d1`; identity, notification, loadtest giữ `4caeaf5`. Số đo: `docs/loadtest/2026-12-26-nang-luc-may.md` §12–14
+(mua vé 40/giây khi máy nóng, lập kế hoạch với 30; ngay sau deploy thì thấp hơn nhiều). Thiết kế từng mục: `docs/loadtest/2026-12-27-ra-soat-kien-truc.md`.
+1. **CAP-6**: chặn quá tải bằng 429 ở gateway + giao diện/k6 hỏi QR lùi dần.
+2. **CAP-11b/c**: tự làm nóng sau deploy, Java 25 + AOT cache (JIT ăn 30–50% CPU của service vừa khởi động lại). Rồi CAP-15 (probe).
+3. **CAP-13** (giữ vé trước, ghi đơn một lần): cần người dùng đồng ý đổi hành vi (xem §3.2).
 4. Cần người dùng chọn: nơi đặt SigNoz (CAP-8); Cloudflare hay Vercel (CAP-9).
-5. Prod có sự kiện công khai "Sự kiện thử tải (demo)" và các sự kiện ẩn "Load Test …" kèm ~30.000 đơn test: hỏi người dùng giữ hay dọn.
+5. Prod có sự kiện công khai "Sự kiện thử tải (demo)" và các sự kiện ẩn "Load Test …" kèm ~45.000 đơn test: hỏi người dùng giữ hay dọn.
 
 ## Kiểm sau deploy `a936642` (đã lên prod 2026-12-26)
 - SigNoz: `body CONTAINS 'NGHẼN'`, `log.logger = 'k8s.event'`, `requestId = 'ipn-…'` ra đủ payment → booking → inventory → notification.
