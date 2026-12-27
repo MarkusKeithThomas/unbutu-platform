@@ -184,6 +184,22 @@ k6 trong server, 30 giây/bậc, ngân hàng giả lập; không có thao tác n
 - Nhiễu: bậc 30 của lượt B trùng lúc `apt-get` chạy trên máy (0,36 core).
 - Dữ liệu: 6.830 thanh toán = 6.830 đơn `CONFIRMED` = 6.830 vé; outbox booking + payment trống.
 
+## 12. Đo sau CAP-12a: 6 luồng chốt vé (2026-12-27 12:28–12:36) [đo]
+Chỉ đổi `KAFKA_PAYMENT_CONCURRENCY` 3 → 6; chỉ booking khởi động lại, ngay trước khi đo. Cách đo như §11. Ô ghi: đạt / p95 thao tác / có QR p95.
+
+| Lượt/giây | Làm nóng | Lượt A | Lượt B | CPU rảnh A · B |
+|---|---|---|---|---|
+| 10 | 10 / 41 ms / 0,7 s PASS | 10 / 23 ms / 0,6 s PASS | 10 / 19 ms / 0,6 s PASS | – |
+| 15 | 15 / 41 ms / 0,7 s PASS | 15 / 25 ms / 0,6 s PASS | 15 / 17 ms / 0,6 s PASS | – |
+| 20 | 20 / 63 ms / 0,7 s PASS | 20 / 44 ms / 0,7 s PASS | 20 / 27 ms / 0,6 s PASS | 27% · 29% |
+| 25 | – | 25 / 37 ms / 0,6 s PASS | 25 / 45 ms / 0,7 s PASS | 19% · 23% |
+| 30 | – | 30 / 135 ms / 1,0 s PASS | 30 / 122 ms / 1,5 s PASS | 3% · 7% |
+
+- **30/giây đạt cả 2 lượt**, sáng nay trượt. Chưa thử cao hơn; CPU còn rảnh 3–7% nên trần có lẽ chỉ nhỉnh hơn 30 [ước tính].
+- **Không quy hết cho 6 luồng được:** cùng bậc 20/giây, payment, notification, inventory, gateway cũng tốn ít CPU hơn lúc sáng dù không đổi gì
+  (vd. notification 0,29 → 0,10 luồng). Các pod này đã chạy hơn 2 giờ và qua ~7.000 lượt mua nên JIT đã xong phần lớn. Muốn tách phải đo lại với 3 luồng khi máy cũng nóng như vậy.
+- Hệ quả: **sáng nay đo lúc máy chưa nóng hẳn nên con số 25 là thấp**; giữ được độ nóng qua các lần deploy (CAP-11) đáng giá hơn đã nghĩ.
+
 ## Nguồn
 1. https://www.cpubenchmark.net/cpu.php?id=2440
 2. https://opentelemetry.io/docs/languages/java/sampling/

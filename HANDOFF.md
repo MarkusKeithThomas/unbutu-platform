@@ -10,7 +10,7 @@
 ## Tiếp theo – tăng năng lực máy (`docs/tasks/capacity.md`)
 Prod đang chạy `4caeaf5`. Số đo: `docs/loadtest/2026-12-26-nang-luc-may.md` §9–11 (mua vé 25/giây, đo 3 lượt; lập kế hoạch với 20).
 Rà soát 27/12 (`docs/loadtest/2026-12-27-ra-soat-kien-truc.md`) đã tìm ra điểm nghẽn. Làm lần lượt, mỗi lần 1 thứ rồi đo lại:
-1. **CAP-12a**: `KAFKA_PAYMENT_CONCURRENCY` 3 → 6 cho booking (PR ở pro-ticket-workload; booking khởi động lại) → đo lại purchase.
+1. **CAP-12b** (chốt vé theo lô): code xong → Approve bản deploy mới nhất → đo lại purchase. CAP-12a xong: 30/giây.
 2. **CAP-11a**: release chỉ build + deploy service có thay đổi.
 3. **CAP-12b, 13, 14**: chốt vé theo lô, giữ vé trước, gộp SQL. CAP-13 cần người dùng đồng ý đổi hành vi (xem §3.2).
 4. Cần người dùng chọn: nơi đặt SigNoz (CAP-8); Cloudflare hay Vercel (CAP-9).
